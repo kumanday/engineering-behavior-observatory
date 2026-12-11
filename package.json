@@ -93,7 +93,7 @@
     "@deepseek-ai/dsh-sdk-protocol": "0.2.2-rc.1",
     "@duckdb/node-api": "2.0.0-r.1",
     "@earendil-works/pi-codemode": "1.5.2",
-    "@earendil-works/pi-coding-agent": "1.5.2",
+    "@earendil-works/pi-coding-agent": "1.9.1",
     "@factory/droid-sdk": "0.11.0",
     "@renovatebot/pep440": "6.0.0",
     "ajv": "8.20.0",
