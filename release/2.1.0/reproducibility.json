@@ -390,7 +390,7 @@
     "scripts/harbor-ci/requirements.lock.txt": "dbfb010c1e7e1f72807cb089f94b3222a1492708a2e62d8809f34fc1374a18da",
     "scripts/harbor-ci/selection.json": "b06d035629eafb845b9a0b06a54e677085cb33ee23d7f5df30eba1da51727931",
     "scripts/qualify-antigravity.mjs": "c17ea1d4b13834ac1cd9f54941ada45a14e88177e2232e8483bae350b670417b",
-    "scripts/release-acceptance.mjs": "53088df146dc51b152eb391cc3127408b0ee186dc35174dca1cab166574f1055",
+    "scripts/release-acceptance.mjs": "449b87339b556974433b405923c114f926d3c800e7e10a5e276d75415fb017f6",
     "scripts/release-source-scan.mjs": "17922313dcfde7c4752a62843c74e101d7babf033cf47af3fd7d4a3c8cec9b01",
     "scripts/stage-harbor-worker-sources.mjs": "5622507b627e91503a45ff4162d6816afa193e87a9fc88db9591eced8e51394c",
     "scripts/test_freeze_pi_pairs.py": "6a52948b3bbcf382ab27c86983ba55abba9c0b1eacf718b17f4102a7b615db60",

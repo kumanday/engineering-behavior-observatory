@@ -149,8 +149,13 @@ function pack(destination) {
   mkdirSync(destination);
   const result = spawnSync("npm", ["pack", "--json", "--silent", "--pack-destination", destination], { cwd: root, encoding: "utf8" });
   if (result.status !== 0) throw new Error(result.stderr || "npm pack failed.");
-  const packed = JSON.parse(result.stdout)[0];
-  if (!packed?.filename || !Array.isArray(packed.files)) throw new Error("npm pack returned an incomplete manifest.");
+  // npm 12 keys the JSON result by package name. Older npm returns an array.
+  const packages = Object.values(JSON.parse(result.stdout) ?? {});
+  const [packed] = packages;
+  if (packages.length !== 1 || packed?.name !== pkg.name || packed.version !== pkg.version ||
+    !packed.filename || !Array.isArray(packed.files)) {
+    throw new Error("npm pack did not return exactly one complete manifest for the release package.");
+  }
   return packed;
 }
 
