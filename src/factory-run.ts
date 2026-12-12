@@ -1,6 +1,7 @@
 import { bindActiveQueueEntry, queueEntryMatches, assertActiveRuntimeQueue, currentStudyRuntime, requireStudyRuntime, runInStudyRuntime, runtimeExecutionSummary, lockedRuntimeExecutable, recordRuntimeProbe, studyRuntimeVersion, type RuntimeExecutionSummary, type StudyRuntimeBinding } from "./runtime-context.js";
 import { isExactRuntimeVersion } from "./runtime-resolution.js";
 import { validateFactoryModelRoute, type FactoryModelRoute } from "./factory-model.js";
+import { FACTORY_DAEMON_SDK_VERSION } from "./factory-daemon.js";
 import { randomUUID } from "node:crypto";
 import { cp, lstat, mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -54,11 +55,19 @@ import { cleanupWorkspace, materializeWorkspace } from "./workspaces.js";
 
 export const FACTORY_CONFIG_SCHEMA_VERSION = "ebo.factory-config/v1";
 /** Digest of the versioned SDK/native surface this adapter owns; harness configurations must pin it explicitly. */
-export const FACTORY_CONTRACT_DIGEST: `sha256:${string}` = `sha256:${digestMetadata({
-  cliVersion: FACTORY_CLI_VERSION, sdkVersion: FACTORY_SDK_VERSION,
+const factoryContractDigest = (cliVersion: string, sdkVersion: string): `sha256:${string}` => `sha256:${digestMetadata({
+  cliVersion, sdkVersion,
   command: ["exec", "--input-format", "stream-jsonrpc", "--output-format", "stream-jsonrpc"],
   terminal: "droid.session_notification:agent_turn_completed bound to owned session and messageId",
 }).value}`;
+export const FACTORY_CONTRACT_DIGEST = factoryContractDigest(FACTORY_CLI_VERSION, FACTORY_SDK_VERSION);
+export const FACTORY_DAEMON_CONTRACT_DIGEST = `sha256:${digestMetadata({
+  cliVersion: FACTORY_CLI_VERSION, sdkVersion: FACTORY_DAEMON_SDK_VERSION, command: ["daemon", "--listen", "ipc"],
+  terminal: "daemon.session_notification:agent_turn_completed bound to owned session and messageId",
+}).value}` as const;
+const COMPATIBLE_FACTORY_CONTRACT_DIGESTS = new Set<string>([
+  FACTORY_CONTRACT_DIGEST, FACTORY_DAEMON_CONTRACT_DIGEST, factoryContractDigest("0.238.0", "0.9.1"),
+]);
 const ATTEMPT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const AUTONOMY_LEVELS: readonly FactoryAutonomyLevel[] = ["off", "low", "medium", "high"];
 const PERMISSION_DECISIONS: readonly FactoryPermissionDecision[] = ["proceed_once", "cancel"];
@@ -558,7 +567,9 @@ function validateConfiguration(record: Record<string, unknown>, kind: FactoryCon
     if (record.adapter !== FACTORY_HARNESS || !isExactRuntimeVersion(record.version) || !isExactRuntimeVersion(record.sdkVersion)) throw configError(reference, "adapter and exact runtime versions are required");
     requiredText(record.executable, "executable", reference);
     if (!isAbsolute(record.executable as string)) throw configError(reference, "executable must be absolute");
-    if (record.contractDigest !== FACTORY_CONTRACT_DIGEST) throw configError(reference, `contractDigest must be ${FACTORY_CONTRACT_DIGEST}`);
+    if (typeof record.contractDigest !== "string" || !COMPATIBLE_FACTORY_CONTRACT_DIGESTS.has(record.contractDigest)) {
+      throw configError(reference, `contractDigest must identify a supported Factory contract (current: ${FACTORY_CONTRACT_DIGEST})`);
+    }
   } else if (kind === "native-limits") {
     keys(record, ["schemaVersion", "kind", "shutdownGraceMs"], [], reference);
     if (record.shutdownGraceMs !== undefined && (!Number.isSafeInteger(record.shutdownGraceMs) || (record.shutdownGraceMs as number) < 1 || (record.shutdownGraceMs as number) > 60_000)) throw configError(reference, "shutdownGraceMs must be positive");
@@ -649,6 +660,7 @@ function durableCaptureEvidence(capture: FactoryCapture): Record<string, unknown
       partial: capture.process.partial,
       termination: capture.process.termination,
       stdoutFrames: capture.process.stdoutFrames,
+      ...(capture.process.ipcFrames === undefined ? {} : { ipcFrames: capture.process.ipcFrames }),
       exitCode: capture.process.launch.exitCode,
       signal: capture.process.launch.signal,
       stderrSizeBytes: capture.process.stderr.sizeBytes,

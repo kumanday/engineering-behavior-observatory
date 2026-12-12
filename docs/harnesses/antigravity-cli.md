@@ -1,17 +1,17 @@
 # Google Antigravity CLI
 
 EBO captures one fresh Google Antigravity CLI conversation per attempt through
-an owned `agy` child. The supported standalone CLI is **1.5.9**. The Antigravity
+an owned `agy` child. The study lock selects the standalone CLI. The Antigravity
 IDE launcher also uses the name `agy`; EBO checks the standalone headless flags
 and rejects the IDE launcher before creating a workspace.
 
 ## Install and authenticate
 
-Install the standalone CLI from [Google's quickstart](https://www.antigravity.google/docs/quickstart/).
-Confirm the selected absolute executable reports `1.5.9` and supports
-`--input-format stream-json` and `--output-format stream-json`. The checked-in
-[contract record](../../contracts/antigravity-cli-1.5.9/manifest.json) records the
-pin and the checksum for the Linux ARM64 runtime archive.
+Freeze the `antigravity-cli` role using the [study runtime workflow](../reference/study-runtimes.md).
+EBO checks the locked executable's version and support for stream-json input
+and output. The example selects CLI 1.5.28, which passed installation and
+runtime probes on macOS ARM64. Use 1.5.9 to reproduce the scoped capture
+qualification in the [verification catalog](../../verification/catalog/README.md).
 
 Run the CLI interactively once and choose personal OAuth with the Google account
 whose quota you intend to use. Authentication belongs to the CLI and its native OS keyring.

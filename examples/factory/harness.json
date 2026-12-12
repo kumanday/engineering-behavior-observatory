@@ -3,7 +3,7 @@
   "kind": "harness",
   "adapter": "factory-droid",
   "executable": "/opt/ebo/factory-cli/node_modules/.bin/droid",
-  "version": "0.238.0",
-  "sdkVersion": "0.9.1",
-  "contractDigest": "sha256:1acc8e9dff25e52b9b7b905e6b19b0da79d01a86864b3cd5a01f415158ec78ce"
+  "version": "1.31.0",
+  "sdkVersion": "0.11.0",
+  "contractDigest": "sha256:0532fa14dd30cedbd6dfd397be87be787f18df97d6076d7687a4a7320664650a"
 }

@@ -55,16 +55,18 @@ import { cleanupWorkspace, materializeWorkspace } from "./workspaces.js";
 
 export const DEVIN_CONFIG_SCHEMA_VERSION = "ebo.devin-config/v1";
 /** Digest of the verified ACP surface this adapter owns; harness configurations must pin it explicitly. */
-export const DEVIN_CONTRACT_DIGEST: `sha256:${string}` = `sha256:${digestMetadata({
+const devinContractDigest = (cliVersion: string): `sha256:${string}` => `sha256:${digestMetadata({
   executable: "devin",
   subcommand: "acp",
-  cliVersion: DEVIN_CLI_VERSION,
+  cliVersion,
   protocolVersion: 1,
   clientRequests: ["initialize", "session/new", "session/set_mode", "session/set_config_option", "session/prompt", "session/cancel"],
   agentRequests: ["session/request_permission"],
   agentNotifications: ["session/update", "_cognition.ai/thinking_complete", "_cognition.ai/turn_stats", "_cognition.ai/agent_stopped", "_cognition.ai/mcp/serversChanged"],
   terminal: "session/prompt response stopReason",
 }).value}`;
+export const DEVIN_CONTRACT_DIGEST = devinContractDigest(DEVIN_CLI_VERSION);
+const COMPATIBLE_DEVIN_CONTRACT_DIGESTS = new Set<string>([DEVIN_CONTRACT_DIGEST, devinContractDigest("3000.11.3")]);
 const execFileAsync = promisify(execFile);
 const ATTEMPT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const SESSION_MODES: readonly DevinSessionMode[] = ["accept-edits", "smart", "bypass", "plan", "ask"];
@@ -565,7 +567,9 @@ function validateConfiguration(record: Record<string, unknown>, kind: DevinConfi
     if (record.adapter !== DEVIN_HARNESS || !isExactRuntimeVersion(record.version)) throw configError(reference, "adapter and exact runtime versions are required");
     requiredText(record.executable, "executable", reference);
     if (!isAbsolute(record.executable as string)) throw configError(reference, "executable must be absolute");
-    if (record.contractDigest !== DEVIN_CONTRACT_DIGEST) throw configError(reference, `contractDigest must be ${DEVIN_CONTRACT_DIGEST}`);
+    if (typeof record.contractDigest !== "string" || !COMPATIBLE_DEVIN_CONTRACT_DIGESTS.has(record.contractDigest)) {
+      throw configError(reference, `contractDigest must identify a supported Devin contract (current: ${DEVIN_CONTRACT_DIGEST})`);
+    }
     if (record.arguments !== undefined && (!Array.isArray(record.arguments) || record.arguments.length === 0
         || record.arguments.some((item) => typeof item !== "string" || item.trim() === "" || item.length > 4096 || item.includes("\u0000")))) {
       throw configError(reference, "arguments must be a non-empty list of argument strings");

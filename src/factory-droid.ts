@@ -1,6 +1,9 @@
 import {coordinatorRuntimeEnvironment} from "./runtime-environment.js";
 import { isExactRuntimeVersion } from "./runtime-resolution.js";
-import { requireStudyRuntime, runInStudyRuntime, runtimeExecutionSummary, lockedRuntimeExecutable, recordRuntimeProbe, type RuntimeExecutionSummary, type StudyRuntimeBinding, studyRuntimeModule, studyRuntimeVersion } from "./runtime-context.js";
+import { FACTORY_STDIO_SDK_VERSION } from "./runtime-catalog.js";
+import { currentStudyRuntime, requireStudyRuntime, runInStudyRuntime, runtimeExecutionSummary, lockedRuntimeExecutable, recordRuntimeProbe, type RuntimeExecutionSummary, type StudyRuntimeBinding, studyRuntimeModule, studyRuntimeVersion } from "./runtime-context.js";
+import { FACTORY_DAEMON_SDK_VERSION, factoryDaemonExecutable, RecordingFactoryDaemon } from "./factory-daemon.js";
+import type * as DaemonSdk from "@factory/droid-sdk-daemon/node";
 import * as developmentNodeSdk from "@factory/droid-sdk/node";
 import {markDeclaredVersion} from "./retained-version-policy.js";
 import { FACTORY_BYOK_ENV_NAME, factoryCredentialEnvironment, factoryModelSelection, type FactoryModelRoute } from "./factory-model.js";
@@ -22,8 +25,8 @@ import { validateUniformEvents, type AdapterCapabilityProfile, type HarnessAdapt
   type NormalizationResult, type QualifiedNativeCapture, type UniformEvent } from "./uniform-events.js";
 
 export const FACTORY_HARNESS = "factory-droid";
-export const FACTORY_SDK_VERSION = "0.9.1";
-export const FACTORY_CLI_VERSION = "0.238.0";
+export const FACTORY_SDK_VERSION = FACTORY_STDIO_SDK_VERSION;
+export const FACTORY_CLI_VERSION = "1.31.0";
 export const FACTORY_ADAPTER_VERSION = "0.1.0";
 export const FACTORY_NORMALIZATION_ADAPTER_VERSION = "0.1.0";
 export const FACTORY_DEFAULT_SHUTDOWN_GRACE_MS = 2_000;
@@ -190,8 +193,15 @@ export async function captureFactoryDroidOwned(request: FactoryCaptureRequest): 
   const runtime = await probeFactoryRuntime(request.configuration.executable, request.configuration.executableArgs);
   if (runtime.version !== request.configuration.version) throw new Error(`Factory CLI probe differs from the requested runtime: expected ${request.configuration.version}; actual ${runtime.version}.`);
   if (request.configuration.sdkVersion !== studyRuntimeVersion("@factory/droid-sdk", FACTORY_SDK_VERSION)) throw new Error("Factory SDK probe differs from the requested runtime.");
-  const binaryDigest = `sha256:${digestBytes(await readFile(runtime.path)).value}`;
+  const sdk = studyRuntimeModule("@factory/droid-sdk/node", developmentNodeSdk);
+  const daemon = typeof sdk.DroidClient !== "function";
+  const daemonSdk = currentStudyRuntime()?.modules.get("@factory/droid-sdk/node") as typeof DaemonSdk;
   const selection = factoryModelSelection(request.configuration.model, request.configuration.route);
+  if (daemon && selection.route.kind === "byok") {
+    throw new Error(`Factory daemon SDK ${FACTORY_DAEMON_SDK_VERSION} requires Factory account authentication. Freeze droid-sdk ${FACTORY_STDIO_SDK_VERSION} for the Factory-credential-free BYOK route.`);
+  }
+  const executable = daemon ? await factoryDaemonExecutable(runtime.path, request.configuration.executableArgs) : runtime.path;
+  const binaryDigest = `sha256:${digestBytes(await readFile(executable)).value}`;
   const credentialEnv = request.configuration.credentialEnv ?? factoryCredentialEnvironment(selection.route);
   const credential = process.env[credentialEnv];
   if (!credential?.trim()) throw new Error(`${credentialEnv} is required for Factory Droid.`);
@@ -204,8 +214,8 @@ export async function captureFactoryDroidOwned(request: FactoryCaptureRequest): 
   if (selection.route.kind === "byok") environment[FACTORY_BYOK_ENV_NAME] = credential;
   else environment.FACTORY_API_KEY = credential;
   const gaps: FactoryCaptureGap[] = [];
-  let transport: RecordingFactoryTransport | undefined;
-  let session: DroidSession | undefined;
+  let transport: RecordingFactoryTransport | RecordingFactoryDaemon | undefined;
+  let session: DroidSession | Awaited<ReturnType<RecordingFactoryDaemon["create"]>> | undefined;
   let settings: unknown;
   let sdkResult: unknown;
   let streamPromise: Promise<void> | undefined;
@@ -239,18 +249,20 @@ export async function captureFactoryDroidOwned(request: FactoryCaptureRequest): 
         ...(selection.route.extraArgs === undefined ? {} : { extraArgs: selection.route.extraArgs }) }] } : {}) }), { mode: 0o600 });
     await writeFile(join(home, ".factory", "hooks.json"), "{}", { mode: 0o600 });
     if (request.signal?.aborted) throw new Error("Factory capture interrupted before launch.");
-    transport = new RecordingFactoryTransport({ ...request, configuration: { ...request.configuration, executable: runtime.path } }, environment,
-      selection.route.kind === "byok" ? join(home, ".factory", "settings.json") : undefined);
+    const ownedRequest = { ...request, shutdownGraceMs: grace, configuration: { ...request.configuration, executable } };
+    transport = daemon ? new RecordingFactoryDaemon(ownedRequest, daemonSdk, environment, credential)
+      : new RecordingFactoryTransport(ownedRequest, environment, selection.route.kind === "byok" ? join(home, ".factory", "settings.json") : undefined);
     await transport.child.evidence.recordCapability({ source: FACTORY_HARNESS, name: "runtime-composition", status: "available", details: {
       version: runtime.version, sdkVersion: studyRuntimeVersion("@factory/droid-sdk", FACTORY_SDK_VERSION), adapterVersion: FACTORY_ADAPTER_VERSION, binaryDigest, protocolVersion: studyRuntimeModule("@factory/droid-sdk", {FACTORY_PROTOCOL_VERSION}).FACTORY_PROTOCOL_VERSION, modelSelection: selection,
       ...(selection.route.kind === "byok" ? { customModelSource: "attempt-settings-override" } : {}),
+      ...(daemon ? { transport: "daemon-ipc" } : {}),
     } });
-    const sdk = studyRuntimeModule("@factory/droid-sdk/node", developmentNodeSdk);
     // The public codec marks the SDK's typed-transport API. Older SDKs accept
     // the serialized transport directly; recording remains before decoding.
-    const sdkTransport = typeof sdk.withJsonRpcCodec === "function" ? sdk.withJsonRpcCodec(transport)
-      : transport as unknown as NonNullable<Parameters<typeof sdk.createSession>[0]>["transport"];
-    const created = sdk.createSession({ transport: sdkTransport, cwd: request.workspacePath,
+    const sdkTransport = transport instanceof RecordingFactoryTransport && typeof sdk.withJsonRpcCodec === "function"
+      ? sdk.withJsonRpcCodec(transport) : transport as unknown as NonNullable<Parameters<typeof sdk.createSession>[0]>["transport"];
+    const created = (transport instanceof RecordingFactoryDaemon ? transport.create(selection.nativeModelId, daemonSdk)
+      : sdk.createSession({ transport: sdkTransport, cwd: request.workspacePath,
       modelId: selection.nativeModelId, reasoningEffort: request.configuration.reasoningEffort as ReasoningEffort,
       autonomyLevel: request.configuration.autonomyLevel as AutonomyLevel, interactionMode: studyRuntimeModule("@factory/droid-sdk/node", developmentNodeSdk).DroidInteractionMode.Auto,
       permissionHandler: (event) => {
@@ -260,7 +272,7 @@ export async function captureFactoryDroidOwned(request: FactoryCaptureRequest): 
       },
       askUserHandler: () => ({ cancelled: true, answers: [] }),
       observability: { logger: { log: () => undefined } },
-    }).then(async (createdSession) => {
+    })).then(async (createdSession) => {
       if (stopped) { await bounded(createdSession.close().catch(() => undefined), grace); throw new Error("Factory initialization completed after shutdown."); }
       return createdSession;
     });
@@ -272,14 +284,17 @@ export async function captureFactoryDroidOwned(request: FactoryCaptureRequest): 
       throw new Error("Factory effective settings differ from the frozen model/tool configuration.");
     }
     streamPromise = (async () => {
-      for await (const message of session!.stream(request.prompt, { includePartialMessages: true })) {
-        if (message.type === "result") sdkResult = message;
+      if (transport instanceof RecordingFactoryDaemon) await transport.turn(request.prompt);
+      else {
+        for await (const message of (session as DroidSession).stream(request.prompt, { includePartialMessages: true })) {
+          if (message.type === "result") sdkResult = message;
+        }
       }
       streamDrained = true;
     })();
     await Promise.race([streamPromise, transport.fatal, aborted]);
-    if (transport.terminal === undefined || object(sdkResult)?.sessionId !== transport.sessionId
-      || transport.terminal.reason === "completed" && object(sdkResult)?.subtype !== "success") throw new Error("Factory stream lacks an owned native terminal and SDK result.");
+    if (transport.terminal === undefined || !daemon && (object(sdkResult)?.sessionId !== transport.sessionId
+      || transport.terminal.reason === "completed" && object(sdkResult)?.subtype !== "success")) throw new Error("Factory stream lacks an owned native terminal.");
   } catch (error) {
     gaps.push({ kind: "capture-error", detail: redactError(error, credential) });
   } finally {
@@ -308,12 +323,13 @@ export async function captureFactoryDroidOwned(request: FactoryCaptureRequest): 
       : ["cancelled", "permission_rejected"].includes(String(native.terminal?.reason)) ? "interrupted" : "failed";
   const telemetry: FactoryRuntimeEvidence = {
     schemaVersion: "ebo.factory-runtime/v1",
-    runtime: { executable: runtime.path, version: runtime.version, sdkVersion: studyRuntimeVersion("@factory/droid-sdk", FACTORY_SDK_VERSION), adapterVersion: FACTORY_ADAPTER_VERSION, binaryDigest, protocolVersion: studyRuntimeModule("@factory/droid-sdk", {FACTORY_PROTOCOL_VERSION}).FACTORY_PROTOCOL_VERSION },
+    runtime: { executable, version: runtime.version, sdkVersion: studyRuntimeVersion("@factory/droid-sdk", FACTORY_SDK_VERSION), adapterVersion: FACTORY_ADAPTER_VERSION, binaryDigest, protocolVersion: studyRuntimeModule("@factory/droid-sdk", {FACTORY_PROTOCOL_VERSION}).FACTORY_PROTOCOL_VERSION },
     effectiveConfiguration: { model: request.configuration.model, modelSelection: selection, credentialEnv,
       ...(selection.route.kind === "byok" ? { customModelSource: "attempt-settings-override" as const } : {}), reasoningEffort: request.configuration.reasoningEffort,
       autonomyLevel: request.configuration.autonomyLevel, permissionDecision: request.configuration.permissionDecision,
       environmentKeys: Object.keys(environment).sort(), userConfiguration: "isolated", ...(settings === undefined ? {} : { settings }) },
-    diagnostics: { text: processResult.stderr.text, sizeBytes: processResult.stderr.sizeBytes, truncated: processResult.stderr.truncated, maxBytes: processResult.stderr.maxBytes },
+    diagnostics: { text: daemon ? processResult.stderr.text.replaceAll(credential, "[REDACTED]") : processResult.stderr.text,
+      sizeBytes: processResult.stderr.sizeBytes, truncated: processResult.stderr.truncated, maxBytes: processResult.stderr.maxBytes },
     telemetry: { receipt: { status: "not-checked" }, contentCapture: "not-requested" },
   };
   return { ...native, qualification: terminalStatus === "completed" && gaps.length === 0 ? "qualified" : "qualified-with-gaps",
@@ -351,13 +367,26 @@ export function qualifyFactoryCapture(capture: QualifiedNativeCapture<ProtocolOb
   const compositions = records.filter((r) => r.kind === "capability" && r.capability === "runtime-composition");
   if (compositions.length !== 1 || !object(compositions[0]?.evidence)) throw new Error("Retained Factory capture requires one native runtime composition record.");
   const composition = object(compositions[0]!.evidence)!;
+  const daemon = composition.transport === "daemon-ipc";
+  const prefix = daemon ? "daemon" : "droid";
+  if (daemon && options.expectsCompletion) {
+    const readiness = records.filter(({ kind, stream, payload }) => kind === "frame" && stream === "ipc"
+      && object(payload)?.type === "factory.daemon.ready");
+    const processRecord = records.find(({ kind }) => kind === "process");
+    const pid = object(readiness[0]?.payload)?.pid;
+    if (readiness.length !== 1 || !processRecord || readiness[0]!.sequence >= processRecord.sequence
+      || typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 0 || pid !== object(processRecord.evidence)?.pid) {
+      throw new Error("Retained Factory daemon lacks matching process readiness.");
+    }
+    capture = markDeclaredVersion(capture, options.cliVersion, [object(readiness[0]!.payload)?.version]);
+  }
   capture = markDeclaredVersion(capture, options.cliVersion, [composition.version]);
   capture = markDeclaredVersion(capture, options.sdkVersion, [composition.sdkVersion]);
   capture = markDeclaredVersion(capture, captureAdapterVersion, [composition.adapterVersion]);
-  const initializations = records.filter((r) => r.source === FACTORY_CLIENT && r.method === "droid.initialize_session");
+  const initializations = records.filter((r) => r.source === FACTORY_CLIENT && r.method === `${prefix}.initialize_session`);
   if (initializations.length > 1 || options.expectsCompletion && initializations.length !== 1) throw new Error("Factory requires one owned initialization request.");
   const initialization = initializations[0];
-  if (initialization !== undefined && !InitializeSessionRequestSchema.safeParse(initialization.payload).success) throw new Error("Factory initialization fails the pinned native schema.");
+  if (initialization !== undefined && !InitializeSessionRequestSchema.safeParse({ ...object(initialization.payload), method: "droid.initialize_session" }).success) throw new Error("Factory initialization fails the pinned native schema.");
   const responses = initialization === undefined ? [] : records.filter((r) => r.kind === "frame" && object(r.payload)?.type === "response"
     && object(r.payload)?.id === initialization.id);
   if (responses.length > 1 || responses.some((r) => r.sequence <= initialization!.sequence)) throw new Error("Factory initialization response is ambiguous or unordered.");
@@ -365,14 +394,17 @@ export function qualifyFactoryCapture(capture: QualifiedNativeCapture<ProtocolOb
   if (options.expectsCompletion && (responses.length !== 1 || object(responses[0]?.payload)?.error !== undefined)) throw new Error("Completed Factory capture lacks successful initialization.");
   if (responses.length === 1 && !InitializeSessionResponseSchema.safeParse(responses[0]!.payload).success) throw new Error("Factory initialization response fails the pinned native schema.");
   if (sessionId !== options.sessionId) throw new Error("Retained Factory session identity differs from the manifest.");
-  const prompts = records.filter((r) => r.source === FACTORY_CLIENT && r.method === "droid.add_user_message");
+  if (daemon && sessionId !== undefined && object(object(initialization?.payload)?.params)?.sessionId !== sessionId) {
+    throw new Error("Retained Factory daemon initialization returned a foreign session.");
+  }
+  const prompts = records.filter((r) => r.source === FACTORY_CLIENT && r.method === `${prefix}.add_user_message`);
   if (prompts.length > 1 || options.expectsCompletion && prompts.length !== 1) throw new Error("Factory requires one owned prompt request.");
   const prompt = prompts[0];
   const turnId = text(object(object(prompt?.payload)?.params)?.messageId);
   const promptSessionId = object(object(prompt?.payload)?.params)?.sessionId;
   // Local stdio is bound by initialization; daemon-style explicit IDs must agree if present.
-  if (prompt !== undefined && (sessionId === undefined || turnId === undefined || promptSessionId !== undefined && promptSessionId !== sessionId
-    || !AddUserMessageRequestSchema.safeParse(prompt.payload).success || prompt.sequence <= (responses[0]?.sequence ?? Infinity))) throw new Error("Factory prompt lacks ordered owned session evidence.");
+  if (prompt !== undefined && (sessionId === undefined || turnId === undefined || (daemon || promptSessionId !== undefined) && promptSessionId !== sessionId
+    || !AddUserMessageRequestSchema.safeParse({ ...object(prompt.payload), method: "droid.add_user_message" }).success || prompt.sequence <= (responses[0]?.sequence ?? Infinity))) throw new Error("Factory prompt lacks ordered owned session evidence.");
   const promptResponses = prompt === undefined ? [] : records.filter((r) => r.kind === "frame" && object(r.payload)?.type === "response" && object(r.payload)?.id === prompt.id);
   if (promptResponses.length > 1 || promptResponses.some((r) => r.sequence <= prompt!.sequence)
     || options.expectsCompletion && (promptResponses.length !== 1 || object(promptResponses[0]?.payload)?.error !== undefined)) throw new Error("Factory prompt acknowledgement is missing, ambiguous or failed.");
@@ -384,12 +416,12 @@ export function qualifyFactoryCapture(capture: QualifiedNativeCapture<ProtocolOb
   }
   const terminals = records.filter((r) => {
     const frame = object(r.payload); const params = object(frame?.params); const n = object(params?.notification);
-    return r.kind === "frame" && frame?.method === "droid.session_notification" && params?.sessionId === sessionId
+    return r.kind === "frame" && frame?.method === `${prefix}.session_notification` && params?.sessionId === sessionId && (!daemon || !params?.observed)
       && n?.type === "agent_turn_completed" && n.turnId === turnId && turnId !== undefined;
   });
   if (terminals.length > 1 || terminals.some((r) => r.sequence <= prompt!.sequence)) throw new Error("Factory requires unambiguous ordered owned terminal evidence.");
   const terminal = object(object(object(terminals[0]?.payload)?.params)?.notification);
-  if (terminals.length === 1 && !SessionNotificationSchema.safeParse(terminals[0]!.payload).success) throw new Error("Factory owned terminal fails the pinned native schema.");
+  if (terminals.length === 1 && !factorySessionNotification(terminals[0]!)) throw new Error("Factory owned terminal fails the pinned native schema.");
   if (options.expectsCompletion && (terminal?.reason !== "completed" || sessionId === undefined)) throw new Error("Completed Factory capture lacks an owned completed native turn.");
   return { ...capture, ...(sessionId === undefined ? {} : { sessionId }), ...(turnId === undefined ? {} : { turnId }), ...(terminal === undefined ? {} : { terminal }) };
 }
@@ -424,13 +456,14 @@ export function factoryNativeType(record: ProtocolObservation): string {
 
 export async function normalizeFactoryCapture(input: QualifiedNativeCapture<ProtocolObservation>): Promise<NormalizationResult> {
   const capture = input as QualifiedFactory;
+  const daemon = hasFactoryDaemonComposition(capture);
   const events: UniformEvent[] = [];
   const mapped = new Set<number>();
   const calls = new Map<string, string>();
   const completedMessages = new Set(capture.records.flatMap(({ record }) => {
     const n = object(object(object(record.payload)?.params)?.notification);
     return object(object(record.payload)?.params)?.sessionId === capture.sessionId && n?.type === "create_message"
-      && object(n.message)?.role === "assistant" && SessionNotificationSchema.safeParse(record.payload).success ? [text(object(n.message)?.id)] : [];
+      && object(n.message)?.role === "assistant" && factorySessionNotification(record) ? [text(object(n.message)?.id)] : [];
   }).filter((id): id is string => id !== undefined));
   const seenTools = new Set<string>();
   const seenMessages = new Set<string>();
@@ -445,12 +478,14 @@ export async function normalizeFactoryCapture(input: QualifiedNativeCapture<Prot
     let parent: string | undefined;
     let contentPointer = "/payload";
     const id = `factory:${record.sequence}`;
-    if (record.source === FACTORY_CLIENT && frame?.method === "droid.add_user_message" && params?.messageId === capture.turnId) {
+    if (record.source === FACTORY_CLIENT && ["droid.add_user_message", "daemon.add_user_message"].includes(String(frame?.method)) && params?.messageId === capture.turnId) {
       family = "message"; actor = "user"; phase = "before";
       contentPointer = "/payload/params/text";
-    } else if (record.kind === "frame" && frame?.method === "droid.request_permission" && RequestPermissionRequestSchema.safeParse(frame).success) {
+    } else if (record.kind === "frame" && (frame?.method === "droid.request_permission"
+      || frame?.method === "daemon.request_permission" && params?.sessionId === capture.sessionId)
+      && RequestPermissionRequestSchema.safeParse({ ...frame, method: "droid.request_permission" }).success) {
       family = "permission"; phase = "before";
-    } else if (record.kind === "frame" && frame?.method === "droid.session_notification" && params?.sessionId === capture.sessionId && SessionNotificationSchema.safeParse(frame).success) {
+    } else if (params?.sessionId === capture.sessionId && factorySessionNotification(record)) {
       if (type === "create_message" && ["assistant", "user"].includes(String(object(n?.message)?.role))) {
         const message = object(n?.message)!;
         // The outbound prompt already represents the root user message.
@@ -490,7 +525,7 @@ export async function normalizeFactoryCapture(input: QualifiedNativeCapture<Prot
     if (family === undefined) continue;
     events.push({ schemaVersion: "ebo.uniform-event/v1", id, runId: capture.runId, attemptId: capture.attemptId,
       source: { harness: FACTORY_HARNESS, nativeType: type, nativeReference: reference },
-      nativeOrder: { status: "known", value: record.sequence, domain: "factory-native-stdio" },
+      nativeOrder: { status: "known", value: record.sequence, domain: daemon ? "factory-native-ipc" : "factory-native-stdio" },
       nativeTime: { status: "known", value: record.observedAt }, actor: { kind: actor }, family, phase,
       scope: { kind: "session", id: capture.sessionId },
       relations: { parent: parent === undefined ? { status: "unknown", reason: "No exposed native parent." } : { status: "known", value: parent }, known: [] },
@@ -507,14 +542,27 @@ export async function normalizeFactoryCapture(input: QualifiedNativeCapture<Prot
 }
 
 export async function describeAndValidateFactoryDataset(capture: QualifiedNativeCapture<ProtocolObservation>) {
-  const dataset = describeNormalizedDataset({ capture, normalization: await normalizeFactoryCapture(capture), capabilityProfile: FACTORY_CAPABILITIES,
+  const capabilityProfile = hasFactoryDaemonComposition(capture)
+    ? { ...FACTORY_CAPABILITIES, nativeTypes: [...FACTORY_CAPABILITIES.nativeTypes, "daemon.add_user_message", "daemon.request_permission"] }
+    : FACTORY_CAPABILITIES;
+  const dataset = describeNormalizedDataset({ capture, normalization: await normalizeFactoryCapture(capture), capabilityProfile,
     adapterVersion: FACTORY_NORMALIZATION_ADAPTER_VERSION, nativeType: factoryNativeType });
   const coverage = await validateNormalizedDataset(dataset, createCapturedNativeEvidenceResolver(capture));
   return { dataset, coverage };
 }
+
+function hasFactoryDaemonComposition(capture: QualifiedNativeCapture<ProtocolObservation>): boolean {
+  return capture.records.some(({ record }) => record.capability === "runtime-composition" && object(record.evidence)?.transport === "daemon-ipc");
+}
 export function createFactoryHarnessAdapter(): HarnessAdapter<FactoryCaptureRequest, ProtocolObservation> {
   return { capture: { id: FACTORY_CAPABILITIES.adapterId, harness: FACTORY_HARNESS, capture: captureFactoryDroid },
     normalization: { id: FACTORY_CAPABILITIES.adapterId, harness: FACTORY_HARNESS, capabilityProfile: FACTORY_CAPABILITIES, normalize: normalizeFactoryCapture } };
+}
+function factorySessionNotification(record: ProtocolObservation): boolean {
+  const frame = object(record.payload);
+  return record.kind === "frame" && (frame?.method === "droid.session_notification"
+    || frame?.method === "daemon.session_notification" && !object(frame.params)?.observed)
+    && SessionNotificationSchema.safeParse({ ...frame, method: "droid.session_notification" }).success;
 }
 function object(value: unknown): Record<string, unknown> | undefined { return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined; }
 function text(value: unknown): string | undefined { return typeof value === "string" && value.trim() !== "" ? value : undefined; }

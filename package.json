@@ -1,6 +1,6 @@
 {
   "name": "engineering-behavior-observatory",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "description": "Capture engineering-agent trajectories, evaluate behavior, and inspect cited evidence across harnesses.",
   "license": "Apache-2.0",
   "repository": {
@@ -84,16 +84,17 @@
     "release/2.0.0-rc.2/",
     "release/2.0.0/",
     "release/2.0.1/",
+    "release/2.1.0/",
     "verification/"
   ],
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.3.325",
-    "@cursor/sdk": "1.4.0",
-    "@deepseek-ai/dsh-sdk-client": "0.2.2-rc.1",
-    "@deepseek-ai/dsh-sdk-protocol": "0.2.2-rc.1",
+    "@anthropic-ai/claude-agent-sdk": "0.3.346",
+    "@cursor/sdk": "1.5.7",
+    "@deepseek-ai/dsh-sdk-client": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-sdk-protocol": "0.2.2-rc.5",
     "@duckdb/node-api": "2.0.0-r.1",
-    "@earendil-works/pi-codemode": "1.5.2",
-    "@earendil-works/pi-coding-agent": "1.5.2",
+    "@earendil-works/pi-codemode": "1.9.1",
+    "@earendil-works/pi-coding-agent": "1.9.1",
     "@factory/droid-sdk": "0.11.0",
     "@renovatebot/pep440": "6.0.0",
     "ajv": "8.20.0",
@@ -103,6 +104,7 @@
     "semver": "7.8.6"
   },
   "devDependencies": {
+    "@factory/droid-sdk-daemon": "npm:@factory/droid-sdk@0.12.0",
     "@types/node": "26.6.6",
     "@types/proper-lockfile": "4.1.4",
     "@typescript/typescript6": "6.0.2",

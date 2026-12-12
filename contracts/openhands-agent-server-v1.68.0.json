@@ -1,0 +1,45 @@
+{
+  "schemaVersion": "ebo.openhands-agent-server-contract/v1",
+  "server": {
+    "version": "1.68.0",
+    "gitCommit": "ba2d18e0116df7274451156571d9e0f638a13594",
+    "image": "ghcr.io/openhands/agent-server:1.68.0-python",
+    "openapiUrl": "https://github.com/OpenHands/software-agent-sdk/releases/download/v1.68.0/openapi.json",
+    "openapiSha256": "ca2eeea4c87a149f0875e275a5f0724a7c304e61b6def0b8b9b9a29c25e041b7",
+    "macosArm64": {
+      "url": "https://github.com/OpenHands/software-agent-sdk/releases/download/v1.68.0/agent-server-1.68.0-macos-arm64",
+      "sha256": "4977332c7d98f0acc7c75f6544d7997d7d91d39c61f7122a2eee22f9079b010e"
+    }
+  },
+  "rest": {
+    "authenticationHeader": "X-Session-API-Key",
+    "serverIdentity": "GET /server_info",
+    "createConversation": "POST /api/conversations",
+    "sendMessage": "POST /api/conversations/{conversation_id}/events",
+    "readConversation": "GET /api/conversations/{conversation_id}",
+    "searchEvents": "GET /api/conversations/{conversation_id}/events/search",
+    "deleteConversation": "DELETE /api/conversations/{conversation_id}",
+    "eventSearchSortOrder": "TIMESTAMP",
+    "eventSearchPageLimit": 100
+  },
+  "websocket": {
+    "sourceUrl": "https://github.com/OpenHands/software-agent-sdk/blob/ba2d18e0116df7274451156571d9e0f638a13594/openhands-agent-server/openhands/agent_server/sockets.py",
+    "path": "/sockets/events/{conversation_id}",
+    "authentication": "first-message",
+    "initialResendMode": "all",
+    "reconnectResendMode": "since",
+    "reconnectCursor": "after_timestamp"
+  },
+  "typescriptClient": {
+    "version": "1.68.0",
+    "generatedForServer": "1.68.0",
+    "decision": "direct-rest-websocket",
+    "reason": "EBO owns raw REST/WebSocket receipt, connection lifecycle and final-event reconciliation through native Node transports."
+  },
+  "compatibility": {
+    "priorRuntime": "1.54.0",
+    "rest": "Consumed conversation paths and event-search parameters remain available in the release OpenAPI.",
+    "legacyEvidence": "Retained captures preserve the adapter identity of their server release.",
+    "completeInProcessEventLogDelivery": "unknown"
+  }
+}

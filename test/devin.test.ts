@@ -690,7 +690,10 @@ test("runDevinQueueEntry executes a frozen queue entry and produces a normalized
       workspaceRoot: join(root, "workspaces"),
       probeRuntime: async () => ({ path: process.execPath, version: "3000.12.0" }),
       executableArgs: [fixture, "--mode=success"],
-    }), /RUNTIME_PROBE_MISMATCH.*expected 3000\.11\.3; actual 3000\.12\.0/u);
+    }), {
+      code: "RUNTIME_PROBE_MISMATCH",
+      message: `RUNTIME_PROBE_MISMATCH: devin: expected ${DEVIN_CLI_VERSION}; actual 3000.12.0.`,
+    });
   } finally {
     await rm(root, { recursive: true, force: true });
   }

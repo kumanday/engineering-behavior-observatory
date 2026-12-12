@@ -10,15 +10,15 @@ import type {
   UniformEvent,
 } from "./uniform-events.js";
 
-export const OPENHANDS_AGENT_SERVER_VERSION = "1.54.0";
-export const OPENHANDS_TYPESCRIPT_CLIENT_VERSION = "1.54.0";
+export const OPENHANDS_AGENT_SERVER_VERSION = "1.68.0";
+export const OPENHANDS_TYPESCRIPT_CLIENT_VERSION = "1.68.0";
 export const OPENHANDS_DEFAULT_MAX_RESPONSE_BYTES = 16 * 1024 * 1024;
 export const OPENHANDS_MAX_RESPONSE_BYTES = 64 * 1024 * 1024;
 export const OPENHANDS_DEFAULT_MAX_CAPTURE_BYTES = 256 * 1024 * 1024;
 export const OPENHANDS_MAX_CAPTURE_BYTES = 1024 * 1024 * 1024;
 export const OPENHANDS_AGENT_SERVER_CAPABILITIES = {
   schemaVersion: "ebo.adapter-capability-profile/v1",
-  adapterId: "openhands-agent-server-v1.54.0",
+  adapterId: `openhands-agent-server-v${OPENHANDS_AGENT_SERVER_VERSION}`,
   harness: "openhands-agent-server",
   nativeTypes: [
     "MessageEvent",

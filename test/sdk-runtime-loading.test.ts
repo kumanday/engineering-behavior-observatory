@@ -13,8 +13,8 @@ test("loads five SDK families from frozen installs and isolates concurrent studi
   const directory = await mkdtemp(join(tmpdir(), "ebo-sdk-studies-"));
   try {
     const a = join(directory, "a"), b = join(directory, "b"), aOptions = fakeSdkRuntimeOptions("9.9.9"), bOptions = fakeSdkRuntimeOptions("10.0.0");
-    await freezeStudyRuntimes(a, { studyId: "a", roles }, aOptions);
-    await freezeStudyRuntimes(b, { studyId: "b", roles }, bOptions);
+    await freezeStudyRuntimes(a, { studyId: "a", roles, overrides: { "droid-sdk": "9.9.9" } }, aOptions);
+    await freezeStudyRuntimes(b, { studyId: "b", roles, overrides: { "droid-sdk": "10.0.0" } }, bOptions);
     for (const role of roles) {
       const versions = await Promise.all([[a, aOptions], [b, bOptions]].map(async ([root, options]) => withStudyRuntime({ studyRoot: root as string, role, options: options as typeof aOptions }, async () => {
         const current = currentStudyRuntime()!;

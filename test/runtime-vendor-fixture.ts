@@ -3,10 +3,11 @@ import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { listRuntimeRecipes } from "../src/runtime-catalog.js";
+import { DEVIN_CLI_VERSION } from "../src/devin.js";
 import type { StudyRuntimeOptions } from "../src/study-runtimes.js";
 
 export function fakeVendorRuntimeOptions(cliFallback?: string): StudyRuntimeOptions {
-  const version = "3000.11.3", archive = Buffer.from("Authored Devin runtime archive fixture");
+  const version = DEVIN_CLI_VERSION, archive = Buffer.from("Authored Devin runtime archive fixture");
   const sha = createHash("sha256").update(archive).digest("hex");
   const platform = listRuntimeRecipes().find((recipe) => recipe.id === "devin-cli")!.components[0]!.platform!;
   const locator = `https://static.devin.ai/cli/${version}/fixture.tar.gz`;

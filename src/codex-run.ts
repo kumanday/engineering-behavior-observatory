@@ -52,7 +52,11 @@ import { executeVerifier, type VerifierResult } from "./verifiers.js";
 import { cleanupWorkspace, materializeWorkspace } from "./workspaces.js";
 
 export const CODEX_CONFIG_SCHEMA_VERSION = "ebo.codex-config/v1";
-export const CODEX_CONTRACT_DIGEST = "sha256:5c0ee37a723e4672108aa5c68b0c63cd540e17d408ca2f8ac1e7ebf76e737ac2";
+export const CODEX_CONTRACT_DIGEST = "sha256:9834d15442a4640638d08ae874b13c370a64c6f12a7698bf159ae1a191574380";
+const COMPATIBLE_CODEX_CONTRACT_DIGESTS = new Set([
+  CODEX_CONTRACT_DIGEST,
+  "sha256:5c0ee37a723e4672108aa5c68b0c63cd540e17d408ca2f8ac1e7ebf76e737ac2",
+]);
 const execFileAsync = promisify(execFile);
 const ATTEMPT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
@@ -562,7 +566,9 @@ function validateConfiguration(record: Record<string, unknown>, kind: CodexConfi
     if (record.adapter !== CODEX_HARNESS || !isExactRuntimeVersion(record.version)) throw configError(reference, "adapter and exact runtime versions are required");
     requiredText(record.executable, "executable", reference);
     if (!isAbsolute(record.executable as string)) throw configError(reference, "executable must be absolute");
-    if (record.contractDigest !== CODEX_CONTRACT_DIGEST) throw configError(reference, `contractDigest must be ${CODEX_CONTRACT_DIGEST}`);
+    if (typeof record.contractDigest !== "string" || !COMPATIBLE_CODEX_CONTRACT_DIGESTS.has(record.contractDigest)) {
+      throw configError(reference, `contractDigest must identify a supported Codex contract (current: ${CODEX_CONTRACT_DIGEST})`);
+    }
     if (record.arguments !== undefined && (!Array.isArray(record.arguments) || record.arguments.length === 0
         || record.arguments.some((item) => typeof item !== "string" || item.trim() === "" || item.length > 4096 || item.includes("\u0000")))) {
       throw configError(reference, "arguments must be a non-empty list of argument strings");

@@ -6,6 +6,7 @@ import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/prom
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { runtimeTest, liveRuntimeTest } from "./with-runtime-fixture.js";
 const test = runtimeTest("antigravity-cli");
 import { captureAntigravityCli, ANTIGRAVITY_CLI_VERSION, ANTIGRAVITY_CONTRACT_DIGEST, describeAndValidateAntigravityDataset, normalizeAntigravityCapture, probeAntigravityRuntime, qualifyRetainedAntigravityCapture, type AntigravityCliConfiguration } from "../src/antigravity.js";
@@ -89,15 +90,36 @@ for (const scenario of ["foreign-result", "multi-turn", "duplicate-result", "for
 
 test("Antigravity bounds shutdown after a result and interrupts an active child", async () => {
   const root = await temporaryRoot();
+  async function interruptAfterInput(scenario: "hang" | "ignore-interrupt") {
+    const directory = join(root, scenario);
+    const controller = new AbortController();
+    const pending = capture(directory, scenario, { signal: controller.signal, shutdownGraceMs: 500 });
+    void pending.catch(() => undefined);
+    try {
+      const deadline = Date.now() + 5_000;
+      while (Date.now() < deadline) {
+        const evidence = await readFile(join(directory, "session.jsonl"), "utf8").catch((error: NodeJS.ErrnoException) => {
+          if (error.code === "ENOENT") return "";
+          throw error;
+        });
+        if (evidence.includes('"step_type":"user_input"')) return pending;
+        await delay(20);
+      }
+      throw new Error("Antigravity child did not record the input step before interruption.");
+    } finally {
+      controller.abort();
+      await pending;
+    }
+  }
   try {
     const linger = await capture(join(root, "linger"), "linger");
     assert.equal(linger.terminalStatus, "completed");
-    const native = await capture(join(root, "interrupt"), "hang", { signal: AbortSignal.timeout(300) });
+    const native = await interruptAfterInput("hang");
     assert.equal(native.terminalStatus, "interrupted");
     assert.equal(native.terminal?.status, "ERROR");
     assert.equal(native.terminal?.finished_reason, "interrupted");
     assert.equal((await capture(join(root, "native-interrupt"), "native-interrupted")).terminalStatus, "interrupted");
-    const hard = await capture(join(root, "hard"), "ignore-interrupt", { signal: AbortSignal.timeout(300) });
+    const hard = await interruptAfterInput("ignore-interrupt");
     assert.equal(hard.terminalStatus, "interrupted");
     assert.ok(hard.gaps.some(g => g.kind === "terminal-missing"));
   } finally { await rm(root, { recursive: true, force: true }); }

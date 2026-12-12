@@ -6,10 +6,11 @@ export const factoryV2Profile: NativeProjectionProfile = {
     const { event, record } = context, frame = object(record.payload), params = object(frame.params), notification = object(params.notification);
     const session = text(params.sessionId) ?? (event.scope.kind === "session" ? text(event.scope.id) : undefined), scope = session ? `session:${session}` : `unresolved-document:${event.source.nativeReference.artifactId}`;
     const type = text(notification.type) ?? text(frame.method), facts: EventFactsV2 = {};
-    const messageId = frame.method === "droid.add_user_message" ? text(params.messageId)
+    const prompt = frame.method === "droid.add_user_message" || frame.method === "daemon.add_user_message";
+    const messageId = prompt ? text(params.messageId)
       : type === "assistant_text_delta" ? text(notification.messageId) : text(object(notification.message).id);
-    if (event.family === "message") facts.message = messageFact(frame.method === "droid.add_user_message" ? "user" : "assistant",
-      type === "create_message" || frame.method === "droid.add_user_message", type === "assistant_text_delta" ? "fragment" : "canonical",
+    if (event.family === "message") facts.message = messageFact(prompt ? "user" : "assistant",
+      type === "create_message" || prompt, type === "assistant_text_delta" ? "fragment" : "canonical",
       messageId ? known({ id: messageId, scope, identityClass: "source-native" }) : unreported);
     if (event.family === "context") facts.context = contextFact(type === "session_compacted" ? "compaction" : "other");
     const usage = object(notification.tokenUsage);

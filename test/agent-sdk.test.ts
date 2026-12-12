@@ -103,6 +103,8 @@ const hookFixtures = {
   FileChanged: { ...hookBase, hook_event_name: "FileChanged", file_path: "/attempt/workspace/file.ts", event: "change" },
   DirectoryAdded: { ...hookBase, hook_event_name: "DirectoryAdded", directory: "/attempt/other", source: "register_repo_root" },
   MessageDisplay: { ...hookBase, hook_event_name: "MessageDisplay", turn_id: "turn-hooks", message_id: "message-hooks", index: 0, final: true, delta: "Done." },
+  Interrupt: { ...hookBase, hook_event_name: "Interrupt", source: "user", reason: "stop", via: "client" },
+  PreSkillShellCommand: { ...hookBase, hook_event_name: "PreSkillShellCommand", tool_name: "Bash", tool_input: { command: "pwd" }, tool_use_id: "skill-shell", command_name: "review", invoked_by: "user" },
 } satisfies { [Event in HookEvent]: Extract<HookInput, { hook_event_name: Event }> };
 
 test("runs a typed SDK stream in the attempt workspace and records effective manifest facts", async () => {

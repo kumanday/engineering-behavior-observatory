@@ -19,9 +19,9 @@ process group. Shutdown proves the cgroup is empty before workspace capture.
 Host VM coordination and guest server execution have distinct qualification
 identities.
 
-The 1.54.0 [contract manifest](../../contracts/openhands-agent-server-v1.54.0.json) records the development conformance baseline: OpenAPI digest, server commit, image and authentication mode. Retained captures preserve their own observed runtime and adapter identities.
+The [1.68.0 contract manifest](../../contracts/openhands-agent-server-v1.68.0.json) pins the published OpenAPI digest, server commit, image and authentication mode. Retained captures preserve their own observed runtime and adapter identities.
 
-`@openhands/typescript-client` `1.54.0` targets Agent Server `1.54.0` and supports
+`@openhands/typescript-client` `1.68.0` targets Agent Server `1.68.0` and supports
 first-message WebSocket authentication. EBO uses Node's native `fetch` and
 `WebSocket` APIs to own raw receipt, reconnect observations and final-event
 reconciliation. The comparison client is recorded in the contract manifest;
@@ -115,7 +115,7 @@ mkdir -p "$EBO_LIVE_OPENHANDS_WORKSPACE_ROOT"
 docker run --rm --name ebo-openhands-smoke -p 127.0.0.1:8010:8000 \
   -v "$EBO_LIVE_OPENHANDS_WORKSPACE_ROOT:$EBO_LIVE_OPENHANDS_WORKSPACE_ROOT" \
   -e SESSION_API_KEY \
-  ghcr.io/openhands/agent-server:1.54.0-python --host 0.0.0.0
+  ghcr.io/openhands/agent-server:1.68.0-python --host 0.0.0.0
 
 npm run build
 EBO_LIVE_OPENHANDS_SMOKE=1 \

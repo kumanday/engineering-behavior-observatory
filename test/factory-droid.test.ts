@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
-import { existsSync } from "node:fs";
 import { FACTORY_BYOK_MODEL_ID, type FactoryModelRoute } from "../src/factory-model.js";
+import { lockedRuntimeExecutable } from "../src/runtime-context.js";
 import assert from "node:assert/strict";
 import { assertNativeV2RetainedBundle } from "./native-v2-contract-helper.js";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -457,10 +457,10 @@ test("Factory BYOK rejects secrets, route overrides and invalid provider setting
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-const nativeFactory = process.env.EBO_NATIVE_FACTORY_EXECUTABLE;
-test("pinned native Factory BYOK uses Chat Completions through EBO without Factory credentials", {
-  skip: !nativeFactory || !existsSync(nativeFactory), timeout: 90_000,
+liveTest("pinned native Factory BYOK uses Chat Completions through EBO without Factory credentials", {
+  skip: process.env.EBO_NATIVE_FACTORY_MOCK !== "1", timeout: 90_000,
 }, async () => {
+  const nativeFactory = lockedRuntimeExecutable("droid-cli");
   const root = await temporaryRoot(), requests: { path: string; model: string; authorization: string; body: any }[] = [];
   const server = createServer(async (req, res) => {
     try {
@@ -493,7 +493,7 @@ test("pinned native Factory BYOK uses Chat Completions through EBO without Facto
     writeFileSync(join(workspace, ".factory/settings.local.json"), JSON.stringify(project));
     const result = await captureFactoryDroidRun({ definition: d, startingWorkspacePath: baseline,
       workspace: { setup: () => ({ status: "ready", path: workspace, artifactId: "workspace", retained: true }) },
-      configuration: { ...config(), executable: nativeFactory!, executableArgs: undefined, model: d.run.model.id,
+      configuration: { ...config(), executable: nativeFactory.path, version: nativeFactory.version, executableArgs: undefined, model: d.run.model.id,
         route: { ...byokRoute, baseUrl: `http://127.0.0.1:${address.port}/v1`, extraArgs: { temperature: 0, reasoning_effort: "low" } } },
       prompt: "Use Create to write capture-proof.txt containing EBO_FACTORY_OK, then reply DONE.", signal: AbortSignal.timeout(60_000) });
     assert.equal(result.manifest.terminal.state, "completed", JSON.stringify(result.capture?.gaps));

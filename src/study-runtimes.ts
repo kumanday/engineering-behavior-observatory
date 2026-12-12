@@ -9,7 +9,7 @@ import { join, resolve } from "node:path";
 import lockfile from "proper-lockfile";
 import { canonicalizeMetadata, digestMetadata } from "./artifacts.js";
 import {MAX_QUALIFICATION_ARTIFACT_BYTES} from "./contracts.js";
-import { listRuntimeRecipes } from "./runtime-catalog.js";
+import { FACTORY_STDIO_SDK_VERSION, listRuntimeRecipes } from "./runtime-catalog.js";
 import { installRuntime, verifyInstalledRuntime, type RuntimeCommandRunner, type RuntimeInstallPlan } from "./runtime-installation.js";
 import { resolveNpmRuntimePlan, type SelectedRuntimeComponent, type LockedRuntimeDependency } from "./runtime-npm.js";
 import { resolvePythonRuntimePlan } from "./runtime-python.js";
@@ -70,7 +70,10 @@ export async function freezeStudyRuntimes(studyRoot: string, request: StudyRunti
       const roots: SelectedRuntimeComponent[] = [];
       for (const [index, component] of recipe.components.entries()) {
         const policy = { ...request.policy, ...request.harnessPolicies?.[recipe.harness ?? role] };
-        const override = request.overrides?.[component.id] ?? (index === 0 ? request.overrides?.[role] ?? policy.override : undefined);
+        // Keep the exec transport as the default for Factory-credential-free BYOK.
+        const override = request.overrides?.[component.id]
+          ?? (index === 0 ? request.overrides?.[role] ?? policy.override : undefined)
+          ?? (component.id === "droid-sdk" ? FACTORY_STDIO_SDK_VERSION : undefined);
         const releases = await fetchRuntimeReleases(component, options);
         roots.push({ ...component, selection: selectRuntimeRelease(releases, { ...policy, override, now: createdAt }) });
       }

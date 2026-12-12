@@ -6,7 +6,7 @@ Agent SDK remains EBO's primary Anthropic capture path. Codex native protocol
 records remain authoritative, OTLP is separately retained timing/resource
 evidence, and uniform events are a digest-checked projection after capture.
 
-Freeze the `codex-app-server` role using the [study runtime workflow](../reference/study-runtimes.md). EBO starts the frozen executable in a new child for each attempt and checks its reported version against the lock. The generated 0.162.1 contract is a conformance baseline. Capture uses an owned child and leaves desktop sessions and `~/.codex/config.toml` intact.
+Freeze the `codex-app-server` role using the [study runtime workflow](../reference/study-runtimes.md). EBO starts the frozen executable in a new child for each attempt and checks its reported version against the lock. The generated 0.177.0 contract is a conformance baseline. Capture uses an owned child and leaves desktop sessions and `~/.codex/config.toml` intact.
 
 Each child receives a temporary isolated `CODEX_HOME`, a controlled instruction
 file, and no copied user configuration. When the standard local login file is
@@ -21,7 +21,7 @@ names, never their values.
 
 ## Generated contract
 
-[`contracts/codex-app-server-0.162.1/manifest.json`](../../contracts/codex-app-server-0.162.1/manifest.json)
+[`contracts/codex-app-server-0.177.0/manifest.json`](../../contracts/codex-app-server-0.177.0/manifest.json)
 pins the generated root digests and the small schema/type subset used by the
 adapter and its fixtures. Regenerate the source contracts with the pinned CLI:
 
@@ -34,7 +34,7 @@ The adapter uses the stable initialize/thread/turn lifecycle, plus generated
 leaf contracts for initialized, `thread/read`, `turn/interrupt`, and token usage.
 Unknown notifications are retained unchanged and listed as unmapped.
 
-The 0.162.1 generated contract preserves the RPC, approval, sandbox, interruption,
+The 0.177.0 generated contract preserves the RPC, approval, sandbox, interruption,
 and usage fields used by EBO. Initialization lives in the generated `v1` schema
 directory. The generated subset also includes thread/turn start parameters; the
 current turn-start schema includes optional parent/root turn identities that EBO
@@ -47,9 +47,9 @@ workspace, rejects additional roots, and requires the requested network and
 temporary-directory restrictions. Initial thread effort and sandbox overrides
 match the explicit turn policy.
 
-Captures use the 0.162.1 contract snapshot and one normalization profile. New
-execution requires configuration references carrying the runtime version and
-contract digest of the study's lock.
+Use the current contract digest in new configurations. EBO also accepts the
+0.162.1 contract digest in frozen configurations. The study lock supplies the
+execution version, and the native handshake records the version that ran.
 
 ## Queue configuration
 
@@ -58,7 +58,7 @@ the actual provider model and effort. A minimal observational configuration is:
 
 ```json
 { "schemaVersion": "ebo.codex-config/v1", "kind": "model", "provider": "openai", "model": "gpt-5.6-sol", "effort": "high" }
-{ "schemaVersion": "ebo.codex-config/v1", "kind": "harness", "adapter": "codex-app-server", "executable": "/opt/homebrew/bin/codex", "version": "0.162.1", "contractDigest": "sha256:5c0ee37a723e4672108aa5c68b0c63cd540e17d408ca2f8ac1e7ebf76e737ac2" }
+{ "schemaVersion": "ebo.codex-config/v1", "kind": "harness", "adapter": "codex-app-server", "executable": "/opt/homebrew/bin/codex", "version": "0.177.0", "contractDigest": "sha256:9834d15442a4640638d08ae874b13c370a64c6f12a7698bf159ae1a191574380" }
 { "schemaVersion": "ebo.codex-config/v1", "kind": "native-limits", "shutdownGraceMs": 2000 }
 { "schemaVersion": "ebo.codex-config/v1", "kind": "native-tool-policy", "approvalPolicy": "never", "sandbox": "workspace-write", "networkAccess": true }
 { "schemaVersion": "ebo.codex-config/v1", "kind": "capture-profile", "telemetrySignals": ["logs", "traces", "metrics"], "workspaceOutcome": { "excludeDirectoryNames": ["node_modules"] } }
@@ -93,7 +93,7 @@ effort from the native response.
 {
   "schemaVersion": "ebo.codex-config/v1", "kind": "harness",
   "adapter": "codex-app-server", "executable": "/path/to/codex",
-  "version": "0.162.1", "contractDigest": "sha256:…",
+  "version": "0.177.0", "contractDigest": "sha256:…",
   "arguments": [
     "-c", "features.multi_agent=false",
     "-c", "features.apps=false",

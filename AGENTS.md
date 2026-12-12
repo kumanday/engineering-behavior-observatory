@@ -30,8 +30,9 @@ or implement beyond the assigned issue.
 - Integrate Pi and Cursor through their study-frozen public TypeScript
   SDKs with attempt-owned native persistence, passive observation, and explicit
   local execution policies. SDK execution is not an OS sandbox.
-- Integrate Factory Droid through its study-frozen official TypeScript SDK with an
-  EBO-owned native JSON-RPC child and recording before SDK validation. Bind
+- Integrate Factory Droid through its study-frozen official TypeScript SDK with
+  an EBO-owned stdio child or an opt-in private daemon over IPC. Record native
+  JSON-RPC frames before SDK validation. Bind
   terminal session/turn identities; keep cumulative usage and child contributions
   separate from the owned turn total.
 - Integrate Google Antigravity CLI through a pinned standalone `agy` child over

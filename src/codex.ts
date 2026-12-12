@@ -6,12 +6,12 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 
-import type { ClientNotification } from "../contracts/codex-app-server-0.162.1/types/ClientNotification.js";
-import type { AskForApproval } from "../contracts/codex-app-server-0.162.1/types/AskForApproval.js";
-import type { SandboxMode } from "../contracts/codex-app-server-0.162.1/types/SandboxMode.js";
-import type { ThreadReadParams } from "../contracts/codex-app-server-0.162.1/types/ThreadReadParams.js";
-import type { TokenUsageBreakdown } from "../contracts/codex-app-server-0.162.1/types/TokenUsageBreakdown.js";
-import type { TurnInterruptParams } from "../contracts/codex-app-server-0.162.1/types/TurnInterruptParams.js";
+import type { ClientNotification } from "../contracts/codex-app-server-0.177.0/types/ClientNotification.js";
+import type { AskForApproval } from "../contracts/codex-app-server-0.177.0/types/AskForApproval.js";
+import type { SandboxMode } from "../contracts/codex-app-server-0.177.0/types/SandboxMode.js";
+import type { ThreadReadParams } from "../contracts/codex-app-server-0.177.0/types/ThreadReadParams.js";
+import type { TokenUsageBreakdown } from "../contracts/codex-app-server-0.177.0/types/TokenUsageBreakdown.js";
+import type { TurnInterruptParams } from "../contracts/codex-app-server-0.177.0/types/TurnInterruptParams.js";
 import { digestMetadata } from "./artifacts.js";
 
 import {
@@ -39,7 +39,7 @@ import {
   type UniformEvent,
 } from "./uniform-events.js";
 
-export const CODEX_APP_SERVER_VERSION = "0.162.1";
+export const CODEX_APP_SERVER_VERSION = "0.177.0";
 export const CODEX_ADAPTER_VERSION = "0.1.0";
 export const CODEX_HARNESS = "codex-app-server";
 export const CODEX_DEFAULT_SHUTDOWN_GRACE_MS = 2_000;
@@ -171,7 +171,8 @@ export type CodexAppServerCapture = QualifiedNativeCapture<ProtocolObservation> 
 
 export const CODEX_APP_SERVER_CAPABILITIES = {
   schemaVersion: "ebo.adapter-capability-profile/v1",
-  adapterId: `ebo-codex-app-server-v${CODEX_APP_SERVER_VERSION}`,
+  // Preserve the normalization identity of retained captures.
+  adapterId: "ebo-codex-app-server-v0.162.1",
   harness: CODEX_HARNESS,
   nativeTypes: [
     "item/completed",

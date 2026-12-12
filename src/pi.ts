@@ -63,7 +63,7 @@ export const PI_HARNESS = "pi-sdk";
 export const PI_CONFIG_SCHEMA_VERSION = "ebo.pi-config/v1";
 export const PI_ADAPTER_VERSION = "1.0.0";
 export const PI_NORMALIZATION_ADAPTER_VERSION = "1.1.0";
-export const PINNED_PI_SDK_VERSION = "1.1.0";
+export const PINNED_PI_SDK_VERSION = "1.9.1";
 
 const ATTEMPT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const ENVIRONMENT_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -669,7 +669,8 @@ async function createProductionPiSession(input: PiSessionFactoryInput): Promise<
   const model = modelRuntime.getModel(input.model.provider, input.model.model);
   if (model === undefined) throw new Error(`Pi model ${input.model.provider}/${input.model.model} is unavailable after explicit registration.`);
 
-  const settingsManager = piSdk().SettingsManager.inMemory({
+  // Older frozen Pi releases still read this key. Pi 1.9 removed install telemetry.
+  const settings = {
     enableInstallTelemetry: false,
     retry: {
       enabled: (input.limits.maxRetries ?? 0) > 0,
@@ -680,7 +681,8 @@ async function createProductionPiSession(input: PiSessionFactoryInput): Promise<
         ...(input.limits.providerTimeoutMs === undefined ? {} : { timeoutMs: input.limits.providerTimeoutMs }),
       },
     },
-  }, { projectTrusted: false });
+  };
+  const settingsManager = piSdk().SettingsManager.inMemory(settings, { projectTrusted: false });
   const resources = resolvePiResources(input.bundleRoot, input.harness);
   const resourceLoader = new (piSdk().DefaultResourceLoader)({
     cwd: input.workspacePath,

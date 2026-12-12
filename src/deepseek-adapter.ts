@@ -29,7 +29,7 @@ import type {
   UniformEventFamily,
 } from "./uniform-events.js";
 
-export const DEEPSEEK_SDK_VERSION = "0.2.0-rc.2";
+export const DEEPSEEK_SDK_VERSION = "0.2.2-rc.5";
 export const DEEPSEEK_ADAPTER_ID = "deepseek-harness-sdk";
 export const DEEPSEEK_HARNESS_ID = "deepseek-harness";
 

@@ -307,7 +307,8 @@ async function readRetainedBehaviorEvidence(bundleRoot: string): Promise<Retaine
       sessionId: manifest.run.native?.sessionId, expectsCompletion, cliVersion: manifest.run.harness.version, sdkVersion: captureSdkVersion,
       adapterVersion: captureAdapterVersion,
     });
-    const initialization = native.records.find(({ record }) => record.source === "ebo-factory-client" && record.method === "droid.initialize_session")?.record;
+    const initialization = native.records.find(({ record }) => record.source === "ebo-factory-client"
+      && (record.method === "droid.initialize_session" || record.method === "daemon.initialize_session"))?.record;
     const effective = runtimeDocuments[0]!.effectiveConfiguration;
     const selection = effective.modelSelection === undefined ? factoryModelSelection(manifest.run.model.id)
       : factoryModelSelection(effective.modelSelection.model, effective.modelSelection.route);

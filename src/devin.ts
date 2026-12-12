@@ -33,7 +33,7 @@ import {
   type UniformEvent,
 } from "./uniform-events.js";
 
-export const DEVIN_CLI_VERSION = "3000.11.3";
+export const DEVIN_CLI_VERSION = "3000.17.16";
 export const DEVIN_ADAPTER_VERSION = "0.1.0";
 export const DEVIN_HARNESS = "devin-cli";
 export const DEVIN_DEFAULT_SHUTDOWN_GRACE_MS = 2_000;
@@ -170,7 +170,8 @@ export type DevinCliCapture = QualifiedNativeCapture<ProtocolObservation> & {
 
 export const DEVIN_CLI_CAPABILITIES = {
   schemaVersion: "ebo.adapter-capability-profile/v1",
-  adapterId: `ebo-devin-cli-v${DEVIN_CLI_VERSION}`,
+  // Preserve the normalization identity of retained captures.
+  adapterId: "ebo-devin-cli-v3000.11.3",
   harness: DEVIN_HARNESS,
   nativeTypes: [
     "session/update:agent_message_chunk",

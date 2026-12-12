@@ -23,7 +23,7 @@ export type ProtocolObservation = {
   observedAt: string;
   kind: ProtocolObservationKind;
   source: string;
-  stream?: "stdout" | "stderr";
+  stream?: "stdout" | "stderr" | "ipc";
   method?: string;
   id?: ProtocolIdentity;
   sourceIdentity?: string;
@@ -395,6 +395,10 @@ export type ProtocolProcessOptions = {
   spawnOptions?: Omit<SpawnOptions, "stdio" | "env" | "cwd" | "signal" | "timeout" | "killSignal">;
   onStderr?: (chunk: Uint8Array, final: boolean, recorder: ProtocolEvidenceRecorder) => void | Promise<void>;
   onFrame?: (payload: unknown, recorder: ProtocolEvidenceRecorder) => void | Promise<void>;
+  ipc?: {
+    redact?: (frame: string) => string;
+    onMessage: (payload: unknown, raw: string | undefined) => void;
+  };
 };
 
 export type ProcessTermination = "natural" | "shutdown" | "interrupted" | "malformed" | "recorder-error";
@@ -415,6 +419,7 @@ export type ProtocolProcessResult = {
   };
   termination: ProcessTermination;
   stdoutFrames: number;
+  ipcFrames?: number;
   stderr: BoundedDiagnostic;
   error?: string;
   recorderError?: string;
@@ -457,14 +462,14 @@ export class ProtocolEvidenceRecorder {
     this.fenced = true;
   }
 
-  public recordFrame(payload: unknown, observedAt = this.now(), raw?: string, parseError?: string): Promise<ProtocolObservation> {
+  public recordFrame(payload: unknown, observedAt = this.now(), raw?: string, parseError?: string, stream: "stdout" | "ipc" = "stdout"): Promise<ProtocolObservation> {
     if (payload === undefined && parseError === undefined) return Promise.reject(new Error("Frame payload is required."));
     if (raw !== undefined) assertNonEmpty(raw, "Raw frame text");
     if (parseError !== undefined) assertNonEmpty(parseError, "Frame parse error");
     return this.record({
       kind: "frame",
       source: this.source,
-      stream: "stdout",
+      stream,
       ...(raw === undefined ? {} : { raw }),
       ...(parseError === undefined ? { payload } : { parseError }),
       observedAt,
@@ -556,7 +561,7 @@ export class ProtocolEvidenceRecorder {
     evidence?: unknown;
     status?: string;
     capability?: string;
-    stream?: "stdout" | "stderr";
+    stream?: "stdout" | "stderr" | "ipc";
     observedAt: string;
   }, allowFenced = false): Promise<ProtocolObservation> {
     if (this.fenced && !allowFenced) return Promise.reject(new Error("Protocol evidence recorder is fenced."));
@@ -699,7 +704,7 @@ export class ProtocolProcess {
       ...callerSpawnOptions,
       cwd: this.cwd,
       env: options.env,
-      stdio: ["pipe", "pipe", "pipe"],
+      stdio: options.ipc ? ["ignore", "ignore", "pipe", "ipc"] : ["pipe", "pipe", "pipe"],
       detached: this.detached,
     };
     try {
@@ -717,6 +722,7 @@ export class ProtocolProcess {
       void this.recorder.recordError(this.childError, undefined, INTERNAL_RECORDER_TOKEN).catch(() => undefined);
     });
     this.attachStreams();
+    if (options.ipc) this.child.on("message", (message) => this.queueIpcMessage(message));
     this.waitPromise = new Promise<ProtocolProcessResult>((resolveResult) => {
       this.resolveResult = resolveResult;
       this.child.once("close", (exitCode, signal) => {
@@ -739,6 +745,26 @@ export class ProtocolProcess {
   public get stdin(): NodeJS.WritableStream {
     if (this.child.stdin === null) throw new Error("Protocol process stdin is unavailable.");
     return this.child.stdin;
+  }
+
+  public get ipcConnected(): boolean {
+    return this.options.ipc !== undefined && this.child.connected;
+  }
+
+  public sendIpc(raw: string): Promise<void> {
+    return new Promise((resolve, reject) => {
+      if (!this.ipcConnected) { reject(new Error("Protocol IPC channel is closed.")); return; }
+      this.child.send(raw, (error) => error ? reject(error) : resolve());
+    });
+  }
+
+  public onIpcDisconnect(callback: () => void): () => void {
+    this.child.on("disconnect", callback);
+    return () => this.child.off("disconnect", callback);
+  }
+
+  public disconnectIpc(): void {
+    if (this.ipcConnected) this.child.disconnect();
   }
 
   public get evidence(): ProtocolEvidenceRecorder {
@@ -817,6 +843,34 @@ export class ProtocolProcess {
       this.nextLineNumber += 1;
       offset = newline + 1;
     }
+  }
+
+  private queueIpcMessage(message: unknown): void {
+    if (this.protocolFailureQueued || this.recorderError !== undefined) return;
+    const ipc = this.options.ipc!;
+    const raw = typeof message === "string" ? message : JSON.stringify(message);
+    const line = ++this.frameCount;
+    if (Buffer.byteLength(raw) > this.stdoutLineLimit) {
+      this.protocolFailureQueued = true;
+      this.lineQueue = this.lineQueue.then(() => this.failProtocol("IPC message exceeds the configured byte limit.", undefined, line));
+      return;
+    }
+    this.lineQueue = this.lineQueue.then(async () => {
+      if (this.protocolError !== undefined || this.recorderError !== undefined) return;
+      const retained = ipc.redact?.(raw) ?? raw;
+      let payload: unknown;
+      try {
+        payload = JSON.parse(retained) as unknown;
+        if (findNonFiniteJsonNumber(payload) !== undefined) throw new Error("Non-finite value");
+      } catch {
+        const detail = "Malformed JSON-RPC IPC message.";
+        await this.recorder.recordFrame(undefined, this.now(), retained.trim() ? retained : undefined, detail, "ipc");
+        await this.failProtocol(detail, undefined, line);
+        return;
+      }
+      await this.recorder.recordFrame(payload, this.now(), retained, undefined, "ipc");
+      ipc.onMessage(typeof message === "string" ? JSON.parse(raw) : message, typeof message === "string" ? raw : undefined);
+    }).catch((error) => this.failRecorder(`Protocol IPC recording failed: ${errorMessage(error)}`));
   }
 
   private appendPendingLine(part: Buffer): boolean {
@@ -1079,7 +1133,8 @@ export class ProtocolProcess {
         signal,
       },
       termination,
-      stdoutFrames: this.frameCount,
+      stdoutFrames: this.options.ipc ? 0 : this.frameCount,
+      ...(this.options.ipc ? { ipcFrames: this.frameCount } : {}),
       stderr,
       ...(this.protocolError === undefined ? {} : { protocolError: this.protocolError }),
       ...(this.childError === undefined && this.recorderError === undefined ? {} : { error: this.childError ?? this.recorderError }),
@@ -1259,7 +1314,7 @@ function assertRecoveredObservation(value: Record<string, unknown>, line: number
   if (typeof value.source !== "string" || value.source.trim() === "") {
     throw new Error(`Existing JSONL evidence line ${line} has no valid observation source.`);
   }
-  if (value.stream !== undefined && value.stream !== "stdout" && value.stream !== "stderr") {
+  if (value.stream !== undefined && !["stdout", "stderr", "ipc"].includes(String(value.stream))) {
     throw new Error(`Existing JSONL evidence line ${line} has an invalid observation stream.`);
   }
   for (const field of ["method", "sourceIdentity", "raw", "parseError", "status", "capability"] as const) {

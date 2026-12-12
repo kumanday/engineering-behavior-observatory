@@ -1,13 +1,13 @@
 # Factory Droid
 
-EBO captures Factory Droid through the official TypeScript SDK and an owned
-`droid exec --input-format stream-jsonrpc --output-format stream-jsonrpc` child.
-The SDK controls the session. EBO records native frames before SDK validation,
-then derives uniform events and behavioral observations from the retained stream.
+EBO uses Factory's TypeScript SDK to control an attempt-owned Droid process.
+The default SDK drives `droid exec` over stdio. SDK 0.12.0 drives a private
+`droid daemon` over Node IPC. EBO records native frames before SDK validation,
+then derives behavioral observations from the retained stream.
 
 ## Install and authenticate
 
-Freeze the `factory-droid` role using the [study runtime workflow](../reference/study-runtimes.md). It selects the official CLI and SDK separately, installs their exact dependency graph with lifecycle scripts disabled, and checks the CLI’s reported version against the lock. The 0.238.0 CLI and 0.9.1 SDK fixtures establish the development conformance baseline.
+Freeze the `factory-droid` role using the [study runtime workflow](../reference/study-runtimes.md). It selects the official CLI and SDK separately, installs their exact dependency graph with lifecycle scripts disabled, and checks the CLI’s reported version against the lock. The default SDK is 0.11.0.
 
 EBO selects the executable from the isolated runtime directory, records its digest, and disables its updater. The harness configuration’s executable and version fields remain part of the captured condition; actual execution identities come from the study lock and runtime probes.
 
@@ -22,6 +22,24 @@ EBO records environment variable names and secret-free model selection. Native
 evidence is restricted; portable export sanitizes it. Inject credentials through
 your runtime's secret mechanism. Keep credential values out of model records,
 URLs, task files and provider arguments.
+
+### Daemon capture
+
+For Factory-managed inference, use runtime overrides
+`{"droid-cli":"1.31.0","droid-sdk":"0.12.0"}` and set the harness record's
+`sdkVersion` to `0.12.0`. Import `FACTORY_DAEMON_CONTRACT_DIGEST` for that
+record. Supply an approved Factory API key through the model record's
+`credentialEnv` or the default `FACTORY_API_KEY`. Use the stdio SDK for
+EBO's Factory-credential-free BYOK route.
+
+Each attempt opens one daemon and one root session. The private IPC channel has no
+TCP listener. EBO checks the daemon's ready PID and version, retains its
+JSON-RPC frames, redacts authentication fields, and matches the turn terminal
+to the session ID and prompt ID. Cancellation requests a native interrupt and
+drains for the configured grace period before EBO stops the owned process.
+EBO starts the daemon with Factory telemetry and cloud session sync disabled.
+Factory requires its own API key for daemon authentication, including with
+a BYOK model. [Factory SDK migration guide](https://docs.factory.com/sdk/typescript-migration-0-12)
 
 ## Freeze the condition
 
@@ -81,7 +99,7 @@ Factory's published plan allowances are a commercial policy separate from EBO's
 credential-free Factory BYOK launch path; consult [current pricing](https://factory.com/pricing).
 
 ```json
-{"schemaVersion":"ebo.factory-config/v1","kind":"harness","adapter":"factory-droid","executable":"<absolute Droid binary path>","version":"0.238.0","sdkVersion":"0.9.1","contractDigest":"<adapter contract digest>"}
+{"schemaVersion":"ebo.factory-config/v1","kind":"harness","adapter":"factory-droid","executable":"<absolute Droid binary path>","version":"1.31.0","sdkVersion":"0.11.0","contractDigest":"<adapter contract digest>"}
 ```
 
 Obtain the contract digest from the installed EBO package:
@@ -222,19 +240,19 @@ The archive builder uses the study’s local Smol engine.
 
 ## Verification and live qualification
 
-Deterministic tests use the actual SDK 0.9.1 against a fixture subprocess. They
+Deterministic tests use the actual SDK 0.11.0 against a fixture subprocess. They
 cover managed/BYOK configuration, credential isolation, raw recording, settings,
 tools, permissions, unknown notifications, foreign/absent/duplicate terminals,
 failure, interruption, retained route tampering, sanitization, packet execution
 and Harbor worker dispatch. They make no provider calls.
 
-An optional native check uses the pinned Droid binary against a local mock
-Chat Completions server through EBO. It exercises a native file tool, retained
-readback and export without a Factory credential:
+The local mock Chat Completions check passed with Droid 1.31.0 and SDK 0.11.0.
+It exercises a native file tool, retained readback and export without a Factory
+credential. Freeze both component versions to repeat it:
 
 ```sh
 npm run build
-EBO_NATIVE_FACTORY_EXECUTABLE="$PWD/factory-runtime/node_modules/.bin/droid" \
+EBO_NATIVE_FACTORY_MOCK=1 EBO_LIVE_RUNTIME_STUDY=/path/to/frozen-factory-study \
   node --test --test-name-pattern='pinned native Factory BYOK' dist/test/factory-droid.test.js
 ```
 

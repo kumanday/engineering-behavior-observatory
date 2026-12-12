@@ -70,6 +70,10 @@ function assertSdkRuntimeContract(specifier: string, module: Record<string, any>
     if (data ? value === undefined : typeof value !== "function") throw new RuntimePolicyError("RUNTIME_SDK_CONTRACT_FAILED", `${specifier} must expose ${path}${data ? "" : "()"}.`);
   }
   if (specifier === "@anthropic-ai/claude-agent-sdk" && (!Array.isArray(module.HOOK_EVENTS) || module.HOOK_EVENTS.some((value: unknown) => typeof value !== "string"))) throw new RuntimePolicyError("RUNTIME_SDK_CONTRACT_FAILED", "Agent SDK HOOK_EVENTS must be an array of strings.");
+  if (specifier === "@factory/droid-sdk/node" && typeof module.DroidClient !== "function"
+    && (typeof module.DaemonClient !== "function" || typeof module.IpcDaemonClientTransport !== "function" || typeof module.IPC_DAEMON_URL !== "string")) {
+    throw new RuntimePolicyError("RUNTIME_SDK_CONTRACT_FAILED", "Factory SDK must expose its exec client or daemon IPC client.");
+  }
 }
 export async function withStudyRuntime<T>(binding: { studyRoot: string; role: string; options?: StudyRuntimeOptions }, callback: () => Promise<T>): Promise<T> {
   const launch = await prepareRuntimeLaunch(binding.studyRoot, binding.role, binding.options);

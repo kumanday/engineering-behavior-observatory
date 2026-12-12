@@ -2,7 +2,7 @@ import { createInterface } from 'node:readline';
 import { writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FACTORY_PROTOCOL_VERSION } from '@factory/droid-sdk';
-if (process.argv.includes('--version')) { console.log('0.238.0'); process.exit(0); }
+if (process.argv.includes('--version')) { console.log('1.31.0'); process.exit(0); }
 const mode = process.argv.find(arg => arg.startsWith('--mode='))?.slice(7) ?? 'success';
 const sessionId = 'fixture-factory-session';
 const usage = { inputTokens: 4, outputTokens: 2, cacheReadTokens: 1, cacheCreationTokens: 3, thinkingTokens: 0 };

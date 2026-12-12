@@ -66,7 +66,7 @@ import {
 } from "../src/index.js";
 
 const fixture = resolve("test/fixtures/codex/fake-app-server.mjs");
-const contractRoot = resolve("contracts/codex-app-server-0.162.1");
+const contractRoot = resolve(`contracts/codex-app-server-${CODEX_APP_SERVER_VERSION}`);
 const reasoningSentinel = "EBO_RAW_REASONING_SENTINEL";
 
 for (const networkAccess of [undefined, true, false]) {
@@ -185,7 +185,7 @@ liveTest("approved existing-auth native capture smoke", { skip: process.env.EBO_
     assert.equal(capture.gaps.some(({ kind }) => kind === "history-mismatch" || kind === "history-mode-mismatch" || kind === "history-readback"), false, JSON.stringify(capture.gaps));
     assert.equal(capture.gaps.some(({ kind }) => kind === "effort-mismatch" || kind === "sandbox-mismatch"), false, JSON.stringify(capture.gaps));
     const { dataset } = await describeAndValidateCodexDataset(capture);
-    assert.equal(dataset.adapter.id, `ebo-codex-app-server-v${CODEX_APP_SERVER_VERSION}`);
+    assert.equal(dataset.adapter.id, "ebo-codex-app-server-v0.162.1");
     context.diagnostic(JSON.stringify({ runtime: capture.telemetry.runtime.version, terminal: capture.terminalStatus, events: dataset.events.length,
       receipt: capture.telemetry.telemetry.receipt, gaps: capture.gaps }));
   } finally { await rm(root, { recursive: true, force: true }); }

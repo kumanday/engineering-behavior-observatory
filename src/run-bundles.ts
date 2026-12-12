@@ -1025,8 +1025,10 @@ async function parseNativeJsonl(chunks: AsyncIterable<Buffer>): Promise<{ hookNa
     const summary = nativeRecordSummary([record]);
     hookNames.push(...summary.hookNames);
     sessionIds.push(...summary.sessionIds);
-    if (record.source === "ebo-factory-client" && record.kind === "request" && record.method === "droid.initialize_session") {
-      factoryIdentity.push({ source: record.source, kind: record.kind, method: record.method, id: record.id });
+    if (isFactoryInitialization(record)) {
+      const requestedSessionId = isRecord(record.payload) && isRecord(record.payload.params) ? record.payload.params.sessionId : undefined;
+      factoryIdentity.push({ source: record.source, kind: record.kind, method: record.method, id: record.id,
+        ...(typeof requestedSessionId === "string" ? { payload: { params: { sessionId: requestedSessionId } } } : {}) });
     } else if (record.source === "factory-droid" && record.kind === "frame" && isRecord(record.payload) && record.payload.type === "response") {
       factoryIdentity.push({ source: record.source, kind: record.kind, payload: { type: record.payload.type, id: record.payload.id,
         ...(isRecord(record.payload.result) ? { result: { sessionId: record.payload.result.sessionId } } : {}) } });
@@ -1036,19 +1038,30 @@ async function parseNativeJsonl(chunks: AsyncIterable<Buffer>): Promise<{ hookNa
   return { hookNames, sessionIds };
 }
 
+function isFactoryInitialization(record: unknown): record is Record<string, unknown> & {
+  source: "ebo-factory-client"; kind: "request"; method: "droid.initialize_session" | "daemon.initialize_session";
+} {
+  return isRecord(record) && record.source === "ebo-factory-client" && record.kind === "request"
+    && (record.method === "droid.initialize_session" || record.method === "daemon.initialize_session");
+}
+
 function nativeRecordSummary(records: unknown[]): { hookNames: string[]; sessionIds: string[] } {
   const hookNames: string[] = [];
   const sessionIds: string[] = [];
   // Factory notifications can include foreign/child sessions. Only the owned
   // initialization request/response establishes this attempt's root identity.
-  const factoryInitializations = records.filter((record) => isRecord(record) && record.source === "ebo-factory-client"
-    && record.kind === "request" && record.method === "droid.initialize_session");
-  if (factoryInitializations.length === 1 && isRecord(factoryInitializations[0])) {
-    const initialization = factoryInitializations[0];
+  const factoryInitializations = records.filter(isFactoryInitialization);
+  if (factoryInitializations.length === 1) {
+    const initialization = factoryInitializations[0]!;
+    const requestedSessionId = isRecord(initialization.payload) && isRecord(initialization.payload.params)
+      ? initialization.payload.params.sessionId : undefined;
     const responses = records.filter((record) => isRecord(record) && record.source === "factory-droid" && record.kind === "frame"
       && isRecord(record.payload) && record.payload.type === "response" && record.payload.id === initialization.id);
     if (responses.length === 1 && isRecord(responses[0]) && isRecord(responses[0].payload) && isRecord(responses[0].payload.result)
-      && typeof responses[0].payload.result.sessionId === "string") sessionIds.push(responses[0].payload.result.sessionId);
+      && typeof responses[0].payload.result.sessionId === "string"
+      && (initialization.method !== "daemon.initialize_session" || requestedSessionId === responses[0].payload.result.sessionId)) {
+      sessionIds.push(responses[0].payload.result.sessionId);
+    }
   }
   for (const record of records) {
     if (!isRecord(record)) continue;

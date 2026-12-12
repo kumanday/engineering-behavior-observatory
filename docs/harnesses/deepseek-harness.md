@@ -2,7 +2,10 @@
 
 EBO drives DeepSeek Harness out of process through the official public client and protocol packages. Freeze the `deepseek-harness` role using the [study runtime workflow](../reference/study-runtimes.md); the lock covers the runtime, client and protocol together. It does not import source modules,
 embed the agent loop, or implement JSON-RPC framing, correlation,
-subscriptions, or process teardown. Opt into prereleases explicitly when the selected upstream channel requires them.
+subscriptions, or process teardown. The development baseline uses the runtime,
+client and protocol at `0.2.2-rc.5`. To reproduce that SDK composition, opt into
+prereleases and set all three overrides to `0.2.2-rc.5`. The component IDs are
+`deepseek-runtime`, `deepseek-client` and `deepseek-protocol`.
 
 The upstream contracts are the official
 [TypeScript client](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/sdk/client/README.md),

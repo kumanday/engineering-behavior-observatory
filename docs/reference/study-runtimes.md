@@ -17,7 +17,7 @@ Write a request file with the study ID and the runtime roles it needs:
   "harnessPolicies": {
     "claude-agent-sdk": { "minReleaseAgeMs": 172800000 }
   },
-  "overrides": { "codex": "0.162.1" }
+  "overrides": { "codex": "0.177.0" }
 }
 ```
 
@@ -48,8 +48,9 @@ The harness roles are `claude-agent-sdk`, `codex-app-server`, `devin-cli`, `anti
 The `list` output names each role's components and upstream package sources.
 
 Antigravity uses publisher GitHub releases and platform-specific archive digests.
-The maintained conformance pin is CLI 1.5.9; a study can select it exactly with
-`"overrides": { "agy": "1.5.9" }`. New freezes still apply the release-age,
+Use `"overrides": { "agy": "1.5.28" }` to reproduce the macOS ARM64 installation
+and version probes, or select 1.5.9 to reproduce the catalog's qualified capture
+composition. New freezes still apply the release-age,
 withdrawal, artifact-integrity, publisher-proof and OSV checks. The native
 executable comes from that freeze; a configuration path cannot override it.
 Personal OAuth belongs to the execution environment's native keyring.
@@ -146,6 +147,10 @@ release-candidate channel needs an explicit opt-in:
   }
 }
 ```
+
+The [Factory Droid adapter](../harnesses/factory-droid.md) defaults to SDK
+0.11.0 for its owned stdio transport. Set `"overrides": { "droid-sdk": "0.12.0" }`
+for managed inference through an owned daemon.
 
 An override names an exact component version. The component IDs appear in
 `ebo runtime list`; a role override applies to its primary component. Overrides

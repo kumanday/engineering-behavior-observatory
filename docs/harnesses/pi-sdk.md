@@ -2,7 +2,7 @@
 
 EBO integrates `@earendil-works/pi-coding-agent` directly through its public TypeScript SDK. Freeze the `pi-sdk` role using the [study runtime workflow](../reference/study-runtimes.md); it selects Pi and codemode together. `ebo pi run` executes one caller-selected frozen queue entry; it does not add RPC, ACP, a Pi fork, or another scheduler.
 
-The 1.1.0 conformance baseline supplies an explicit `aborted` flag on `agent_settled`. EBO retains it,
+The 1.9.1 development baseline supplies an explicit `aborted` flag on `agent_settled`. EBO retains it,
 classifies that terminal as interrupted, and rejects completed retained evidence
 that contradicts it. Retained 0.85.1 and 0.87.1 captures remain readable.
 

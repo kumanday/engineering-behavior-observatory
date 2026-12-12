@@ -3,8 +3,8 @@
   "kind": "harness",
   "adapter": "codex-app-server",
   "executable": "/path/to/codex",
-  "version": "0.162.1",
-  "contractDigest": "sha256:5c0ee37a723e4672108aa5c68b0c63cd540e17d408ca2f8ac1e7ebf76e737ac2",
+  "version": "0.177.0",
+  "contractDigest": "sha256:9834d15442a4640638d08ae874b13c370a64c6f12a7698bf159ae1a191574380",
   "arguments": [
     "-c", "features.multi_agent=false",
     "-c", "features.multi_agent_v2=false",

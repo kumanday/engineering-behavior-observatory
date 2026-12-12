@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { digestBytes } from "../src/artifacts.js";
 import { validateFactoryConfiguration } from "../src/factory-droid.js";
+import { resolveFactoryConfigurationRecord } from "../src/factory-run.js";
 import { resolveCodexConfigurationRecord, CODEX_CONTRACT_DIGEST } from "../src/codex-run.js";
 import { resolveDevinConfigurationRecord, DEVIN_CONTRACT_DIGEST } from "../src/devin-run.js";
 import { resolveCursorSdkConfigurationRecord } from "../src/cursor-sdk-runner.js";
@@ -34,6 +35,25 @@ test("native configuration accepts exact unfamiliar release versions for subsequ
     ] as const) {
       const bytes = Buffer.from(JSON.stringify(body)), locator = `${id}.json`; await writeFile(join(root, locator), bytes);
       assert.doesNotThrow(() => read(root, { locator, digest: digestBytes(bytes) }, "harness"));
+    }
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("frozen harness records still resolve with their original contract digests", async () => {
+  const root = await mkdtemp(join(tmpdir(), "ebo-frozen-harness-config-"));
+  try {
+    for (const [id, configuration, read] of [
+      ["codex", { schemaVersion: "ebo.codex-config/v1", adapter: "codex-app-server", version: "0.162.1",
+        contractDigest: "sha256:5c0ee37a723e4672108aa5c68b0c63cd540e17d408ca2f8ac1e7ebf76e737ac2" }, resolveCodexConfigurationRecord],
+      ["devin", { schemaVersion: "ebo.devin-config/v1", adapter: "devin-cli", version: "3000.11.3",
+        contractDigest: "sha256:0b318ea3c233f2b74a98213ac9a2c7441c71d74d16bf5d4b421e55bc5b13139b" }, resolveDevinConfigurationRecord],
+      ["droid", { schemaVersion: "ebo.factory-config/v1", adapter: "factory-droid", version: "0.238.0", sdkVersion: "0.9.1",
+        contractDigest: "sha256:1acc8e9dff25e52b9b7b905e6b19b0da79d01a86864b3cd5a01f415158ec78ce" }, resolveFactoryConfigurationRecord],
+    ] as const) {
+      const configurationBytes = Buffer.from(JSON.stringify({ ...configuration, kind: "harness", executable: `/frozen/${id}` }));
+      const locator = `${id}.json`;
+      await writeFile(join(root, locator), configurationBytes);
+      assert.equal(read(root, { locator, digest: digestBytes(configurationBytes) }, "harness").version, configuration.version);
     }
   } finally { await rm(root, { recursive: true, force: true }); }
 });

@@ -9,11 +9,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { freezeStudyRuntimes, type StudyRuntimeOptions } from "../src/study-runtimes.js";
 import { currentStudyRuntime, withStudyRuntime } from "../src/runtime-context.js";
 import { fakeSdkRuntimeOptions } from "./runtime-fixture-helper.js";
+import { CODEX_APP_SERVER_VERSION } from "../src/codex.js";
+import { OPENHANDS_AGENT_SERVER_VERSION } from "../src/openhands.js";
+import { FACTORY_CLI_VERSION } from "../src/factory-droid.js";
 
 const fixtures = new Map<string, Promise<{ studyRoot: string; options: StudyRuntimeOptions }>>();
 export async function createConformanceRuntimeFixture(role: string, deprecatedDependency = false, cliFallback?: string, moduleSourceSuffix = "", sdkEntry?: string): Promise<{ studyRoot: string; options: StudyRuntimeOptions }> {
   if (role === "openhands-agent-server") {
-    const studyRoot = await mkdtemp(join(tmpdir(), "ebo-openhands-runtime-")), options = fakeOciRuntimeOptions();
+    const studyRoot = await mkdtemp(join(tmpdir(), "ebo-openhands-runtime-")), options = fakeOciRuntimeOptions(process.arch, OPENHANDS_AGENT_SERVER_VERSION);
     await freezeStudyRuntimes(studyRoot, {studyId: "conformance-openhands", roles: [role]}, options);
     return {studyRoot, options};
   }
@@ -36,7 +39,7 @@ export async function createConformanceRuntimeFixture(role: string, deprecatedDe
     if (dirname(packageRoot) === packageRoot) throw new Error(`No package metadata for ${name}.`);
     packageRoot = dirname(packageRoot);
   }
-  const studyRoot = await mkdtemp(join(tmpdir(), "ebo-conformance-runtime-")), options = fakeSdkRuntimeOptions(role === "factory-droid" ? { "@factory/droid-sdk": metadata.version, "@factory/cli": "0.238.0" } : metadata.version, deprecatedDependency), run = options.run;
+  const studyRoot = await mkdtemp(join(tmpdir(), "ebo-conformance-runtime-")), options = fakeSdkRuntimeOptions(role === "factory-droid" ? { "@factory/droid-sdk": metadata.version, "@factory/cli": FACTORY_CLI_VERSION } : metadata.version, deprecatedDependency), run = options.run;
   options.run = async (command, args, cwd) => {
     const result = await run(command, args, cwd);
     if (args[0] === "ci") {
@@ -53,20 +56,23 @@ export async function createConformanceRuntimeFixture(role: string, deprecatedDe
         await chmod(join(bin, "dsh"), 0o700);
       }
       if (role === "factory-droid") {
-        await writeFile(join(root, "node.js"), `export * from ${JSON.stringify(import.meta.resolve("@factory/droid-sdk/node"))};\n`);
+        const nodeSdk = sdkEntry ? "@factory/droid-sdk-daemon/node" : "@factory/droid-sdk/node";
+        await writeFile(join(root, "node.js"), `export * from ${JSON.stringify(import.meta.resolve(nodeSdk))};\n`);
         const bin = join(cwd, "node_modules", ".bin"); await mkdir(bin, { recursive: true });
         const executable = join(bin, "droid"), fallback = fileURLToPath(new URL("../../test/fixtures/factory/fake-droid.mjs", import.meta.url));
-        await writeFile(executable, `#!${process.execPath}\nimport {pathToFileURL} from 'node:url';\nconst args=process.argv.slice(2);if(args.includes('--version')){console.log('0.238.0');process.exit(0);}const file=args[0]?.endsWith('.mjs')?args.shift():${JSON.stringify(fallback)};process.argv=[process.execPath,file,...args];await import(pathToFileURL(file).href);\n`);
+        await writeFile(executable, `#!${process.execPath}\nimport {pathToFileURL} from 'node:url';\nconst args=process.argv.slice(2);if(args.includes('--version')){console.log('${FACTORY_CLI_VERSION}');process.exit(0);}const file=args[0]?.endsWith('.mjs')?args.shift():${JSON.stringify(fallback)};process.argv=[process.execPath,file,...args];await import(pathToFileURL(file).href);\n`);
         await chmod(executable, 0o700);
       }
     }
     return result;
   };
-  await freezeStudyRuntimes(studyRoot, { studyId: `conformance-${role}`, roles: [role], ...(role === "deepseek-harness" ? {harnessPolicies: {[role]: {allowPrerelease: true}}} : {}) }, options);
+  await freezeStudyRuntimes(studyRoot, { studyId: `conformance-${role}`, roles: [role],
+    ...(role === "factory-droid" && sdkEntry ? { overrides: { "droid-sdk": metadata.version } } : {}),
+    ...(role === "deepseek-harness" ? {harnessPolicies: {[role]: {allowPrerelease: true}}} : {}) }, options);
   return { studyRoot, options };
 }
 async function createCodexFixture(role: string, fallback?: string): Promise<{studyRoot: string; options: StudyRuntimeOptions}> {
-  const version = "0.162.1", options = fakeSdkRuntimeOptions(version), run = options.run;
+  const version = CODEX_APP_SERVER_VERSION, options = fakeSdkRuntimeOptions(version), run = options.run;
   const studyRoot = await mkdtemp(join(tmpdir(), "ebo-codex-runtime-"));
   options.run = async (command, args, cwd) => {
     const result = await run(command, args, cwd);
@@ -90,7 +96,7 @@ export async function prepareRuntimeCliFixture(studyRoot: string, role: string, 
   const preload = join(studyRoot, "runtime-network-fixture.mjs");
   await writeFile(preload, `import {fakeSdkRuntimeOptions} from ${JSON.stringify(new URL("./runtime-fixture-helper.js", import.meta.url).href)};
 import {fakeVendorRuntimeOptions} from ${JSON.stringify(new URL("./runtime-vendor-fixture.js", import.meta.url).href)};
-const network=${role === "devin-cli" ? `fakeVendorRuntimeOptions()` : `fakeSdkRuntimeOptions('0.162.1')`};
+const network=${role === "devin-cli" ? `fakeVendorRuntimeOptions()` : `fakeSdkRuntimeOptions('${CODEX_APP_SERVER_VERSION}')`};
 globalThis.fetch=async(url,init)=>String(url).startsWith('https://api.osv.dev/')?new Response(JSON.stringify(String(url).endsWith('querybatch')?{results:JSON.parse(init.body).queries.map(()=>({}))}:{})):network.fetch(String(url));
 `);
   return preload;

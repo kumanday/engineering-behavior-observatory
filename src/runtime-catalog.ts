@@ -2,6 +2,7 @@ import type { RuntimeRegistryRequest } from "./runtime-registry.js";
 
 export type RuntimeComponentRecipe = RuntimeRegistryRequest & { id: string; ecosystem?: string; purl?: string; executable?: string; sdk?: boolean };
 export type RuntimeRecipe = { id: string; harness?: string; components: RuntimeComponentRecipe[]; revision: 1 };
+export const FACTORY_STDIO_SDK_VERSION = "0.11.0";
 const npm = (id: string, name: string, sdk = false, executable?: string): RuntimeComponentRecipe => ({ id, source: "npm", name, ecosystem: "npm", sdk, ...(executable ? { executable } : {}) });
 /** Package membership and protocol surfaces are maintained; release numbers are discovered. */
 export function listRuntimeRecipes(target: { platform: string; architecture: string } = { platform: process.platform, architecture: process.arch }): RuntimeRecipe[] {
