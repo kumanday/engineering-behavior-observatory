@@ -5,7 +5,7 @@
 # On a CUDA machine, add requirements-gpu.txt so layouts run on the GPU with cuML.
 # The default Linux torch wheel bundles CUDA 13; macOS wheels use MPS on Apple silicon; any platform falls back to CPU.
 torch==2.15.0
-transformers==5.23.0
+transformers==5.25.0
 sentence-transformers==6.3.0
 # EmbeddingGemma 2 is multimodal: SentenceTransformers loads its image processor even for text.
 torchvision==0.29.2
